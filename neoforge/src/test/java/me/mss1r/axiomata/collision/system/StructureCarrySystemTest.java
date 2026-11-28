@@ -637,6 +637,28 @@ class StructureCarrySystemTest {
     }
 
     @Test
+    void walkingEitherWayOnMovingDeckPreservesRelativeStepAndTakeoffSpeed() {
+        TestEntity deck = entity(DECK, 0, 0, 0);
+        Entity walker = walker();
+        when(level.getEntities(any(Entity.class), any(AABB.class),
+                org.mockito.ArgumentMatchers.<Predicate<Entity>>any())).thenAnswer(invocation -> {
+                    Predicate<Entity> filter = invocation.getArgument(2);
+                    return filter.test(walker) ? List.of(walker) : List.of();
+                });
+        for (double step : new double[] {-.18, .18}) {
+            double before = walker.getX() - deck.getX();
+            walker.move(MoverType.SELF, new Vec3(step, -.08, 0));
+            deck.previous = deck.collisionTransform();
+            deck.setPos(deck.getX() + .65, 0, 0);
+            StructureMotionSystem.tickStructure(deck);
+            assertEquals(before + step, walker.getX() - deck.getX(), .001);
+            assertEquals(.65, StructureMotionSystem.takeoffMotion(walker).x, .001);
+        }
+        walker.setOnGround(false);
+        assertEquals(Vec3.ZERO, StructureMotionSystem.takeoffMotion(walker));
+    }
+
+    @Test
     void ordinaryWalkerStepsOntoSmallGeometryLedges() {
         entity(DECK, 0, 0, 0);
         for (double height : new double[] {.0625, .25, .5}) {

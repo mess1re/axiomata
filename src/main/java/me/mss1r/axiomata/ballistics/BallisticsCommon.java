@@ -20,6 +20,7 @@ public final class BallisticsCommon {
 
     public static void initialize() {
         me.mss1r.axiomata.ballistics.profile.ImpactProfiles.initialize();
+        me.mss1r.axiomata.collision.StructureLoad.initialize();
         PARTICLES.register();
         EFFECT_PARTICLES.register();
         TickEvent.SERVER_POST.register(server -> {

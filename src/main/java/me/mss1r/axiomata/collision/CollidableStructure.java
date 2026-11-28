@@ -7,6 +7,11 @@ import net.minecraft.world.entity.LivingEntity;
 public interface CollidableStructure {
     List<CollisionGroup> collisionGroups();
 
+    /** Articulated attachments may solve contact with their carrier themselves. */
+    default boolean resolvesContactWith(CollidableStructure other) {
+        return true;
+    }
+
     /** May exclude authored geometry used only for picking, projectiles or climbing. */
     default List<CollisionGroup> solidCollisionGroups() {
         return collisionGroups();

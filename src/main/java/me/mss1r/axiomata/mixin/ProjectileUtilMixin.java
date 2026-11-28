@@ -2,6 +2,9 @@ package me.mss1r.axiomata.mixin;
 
 import me.mss1r.axiomata.ballistics.BallisticProjectile;
 import me.mss1r.axiomata.ballistics.ProjectileSweep;
+import me.mss1r.axiomata.ballistics.ProjectileContactTarget;
+import me.mss1r.axiomata.collision.system.StructureCollisionSystem;
+import net.minecraft.world.entity.projectile.AbstractArrow;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.projectile.ProjectileUtil;
@@ -30,8 +33,12 @@ public abstract class ProjectileUtilMixin {
             Level level, Entity projectile, Vec3 start, Vec3 end, AABB searchBox,
             Predicate<Entity> targetPredicate, float hitboxPadding,
             CallbackInfoReturnable<EntityHitResult> callback) {
-        if (!(level instanceof ServerLevel serverLevel) || !(projectile instanceof BallisticProjectile)) {
-            return;
+        if (!(level instanceof ServerLevel serverLevel)) return;
+        if (!(projectile instanceof BallisticProjectile)) {
+            if (!(projectile instanceof AbstractArrow)) return;
+            boolean nearHull = StructureCollisionSystem.structuresNear(projectile, searchBox).stream()
+                    .anyMatch(ProjectileContactTarget.class::isInstance);
+            if (!nearHull) return;
         }
 
         EntityHitResult hit = ProjectileSweep.findFirstEntityHit(

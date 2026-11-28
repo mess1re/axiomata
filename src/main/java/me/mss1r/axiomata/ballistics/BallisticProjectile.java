@@ -186,7 +186,8 @@ public abstract class BallisticProjectile extends ThrowableItemProjectile {
 
     @Override
     protected void onHit(HitResult hitResult) {
-        if (hitResult.getType() == HitResult.Type.ENTITY) {
+        if (hitResult instanceof EntityHitResult contact) {
+            damageStructure(contact);
             hitEntityThisTick = true;
         }
         super.onHit(hitResult);
@@ -362,6 +363,7 @@ public abstract class BallisticProjectile extends ThrowableItemProjectile {
         }
 
         hitEntityThisTick = true;
+        damageStructure(hit);
         onHitEntity(hit);
         return true;
     }
@@ -452,6 +454,8 @@ public abstract class BallisticProjectile extends ThrowableItemProjectile {
         BlockState struck = level.getBlockState(hit.getBlockPos());
         struck.onProjectileHit(level, struck, hit, this);
         if (!blockAuthorityEnabled || speed < 1.0E-6D) {
+            craterMouth = hit.getLocation();
+            craterFace = Vec3.atLowerCornerOf(hit.getDirection().getNormal());
             return new ImpactResults.Drive(false, hit.getLocation(), speed, hit.getBlockPos(), hit.getLocation(),
                     Vec3.atLowerCornerOf(hit.getDirection().getNormal()));
         }
@@ -461,6 +465,9 @@ public abstract class BallisticProjectile extends ThrowableItemProjectile {
                 hit.getLocation(), hit.getBlockPos(), velocity.scale(metresPerSecond), breaker(), maxDistance, ImpactSource.of(this));
         double kept = drive.speed() / metresPerSecond;
         if (drive.passedThrough()) {
+            ProjectileImpulses.surface(level, hit.getLocation(), Vec3.atLowerCornerOf(hit.getDirection().getNormal()),
+                    ImpactSource.of(this), Math.max(0, physics.kineticEnergy(realSpeed(speed)) - physics.kineticEnergy(drive.speed())),
+                    Math.max(0, physics.mass() * (realSpeed(speed) - drive.speed())));
             setPos(drive.position().x, drive.position().y, drive.position().z);
             setDeltaMovement(velocity.scale(kept / speed));
             hasImpulse = true;
@@ -485,6 +492,9 @@ public abstract class BallisticProjectile extends ThrowableItemProjectile {
         Vec3 outward = incoming.lengthSqr() > 1.0E-8D
                 ? incoming.normalize().reverse()
                 : new Vec3(0.0D, 1.0D, 0.0D);
+        if (craterMouth != null) ProjectileImpulses.surface(level, craterMouth,
+                craterFace != null ? craterFace : outward, ImpactSource.of(this),
+                physics.kineticEnergy(realSpeed(speed)), physics.mass() * realSpeed(speed));
         if (blockAuthorityEnabled && craterMouth != null) impacts().stop(level, craterMouth, craterFace != null ? craterFace : outward,
                 outward.reverse(), physics, realSpeed(speed), physics.diameterOf(this), breaker(), ImpactSource.of(this));
         craterMouth = null;
@@ -498,6 +508,7 @@ public abstract class BallisticProjectile extends ThrowableItemProjectile {
             FragmentFlight.emit(level, impacts(), ImpactSource.of(this), at, Vec3.ZERO, fragments,
                     physics.material(), physics.fragmentBlock(), physics.hardness(), breaker);
             double gasEnergy = fragments.remainingEnergyJ();
+            ProjectileImpulses.blast(level, at, ImpactSource.of(this), gasEnergy, physics.blast().radius());
             if (blockAuthorityEnabled) impacts().blast(level, at, outward, gasEnergy, breaker, ImpactSource.of(this));
             ProjectileBlastResolver.applyBlast(level, at, ImpactSource.of(this), physics, speed);
         }
@@ -548,6 +559,20 @@ public abstract class BallisticProjectile extends ThrowableItemProjectile {
                 : null;
     }
 
+    private void damageStructure(EntityHitResult hit) {
+        if (level().isClientSide || !(hit.getEntity() instanceof ProjectileContactTarget structure)
+                || hit.getEntity() instanceof LivingEntity || !mayHitTarget(hit.getEntity()) || hasHitTarget(hit.getEntity())) return;
+        double speed = getDeltaMovement().length() * TICKS_PER_SECOND;
+        if (!(speed > 0)) return;
+        var direct = getPhysicsProfile().directHit();
+        double reference = getReferenceSpeed();
+        float damage = (float) new me.mss1r.axiomata.ballistics.impact.DirectDamage(
+                direct.damage().orElse(baseDamage), reference > 0 ? reference : speed).atSpeed(speed);
+        var source = ProjectileCombat.source(level(), net.minecraft.resources.ResourceKey.create(
+                net.minecraft.core.registries.Registries.DAMAGE_TYPE, direct.damageType()), this, impactAttacker());
+        structure.hurtAtContact(source, damage, hit.getLocation());
+    }
+
     protected boolean damageTarget(Entity target, float damage) {
         return damageTargetFrom(target, damage, impactAttacker());
     }
@@ -561,9 +586,11 @@ public abstract class BallisticProjectile extends ThrowableItemProjectile {
 
     @Nullable
     protected EntityImpact impactTarget(Entity target, Vec3 at) {
+        if (!(level() instanceof ServerLevel serverLevel)) return null;
         LivingEntity living = livingTarget(target);
         if (living == null || !mayHitTarget(target)) return null;
         var profile = getPhysicsProfile();
+        Vec3 previousMotion = living.getDeltaMovement();
         var shot = me.mss1r.axiomata.ballistics.impact.LayeredImpact.Shot.circular(profile.mass(), profile.diameterOf(this));
         var result = ProjectilePhysics.resolve(shot, getDeltaMovement().scale(TICKS_PER_SECOND), at, living, target);
         double reference = getReferenceSpeed();
@@ -576,8 +603,10 @@ public abstract class BallisticProjectile extends ThrowableItemProjectile {
         ProjectileCombat.breakBlockingShield(living);
         boolean applied = damage > 0 && damageTarget(target, damage);
         if (living.isAlive()) {
-            living.setDeltaMovement(result.targetVelocityMps().scale(1 / TICKS_PER_SECOND));
-            living.hurtMarked = true;
+            living.setDeltaMovement(previousMotion);
+            ImpactReactions.apply(new ImpactReactions.Impact(serverLevel, living, at,
+                    result.targetVelocityMps().subtract(previousMotion.scale(TICKS_PER_SECOND)),
+                    ImpactReactions.Kind.DIRECT, ImpactSource.of(this)));
         }
         return new EntityImpact(result, applied);
     }

@@ -5,6 +5,17 @@
   "bodyReferenceMassKg": 70,
   "bodyReferenceBoxVolumeM3": 0.648,
   "fallbackArmorThicknessPerPointM": 0.0003,
+  "impulse": {
+    "minimumSurfaceEnergyJ": 10000,
+    "minimumSurfaceMomentumNs": 100,
+    "surfaceEnergyShare": 0.01,
+    "blastEnergyShare": 0.04,
+    "referenceEnergyJ": 200000,
+    "referenceRadiusM": 3,
+    "maximumRadiusM": 8,
+    "maximumVelocityChangeMps": 12,
+    "reactionThresholdMps": 3
+  },
   "bodyMaterial": {
     "density": 1000,
     "strength": 300000,

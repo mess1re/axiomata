@@ -104,6 +104,7 @@ public final class StructureMotionSystem {
                     Vec3 carry = carryPoint(previousTransform, previousSupport,
                             currentTransform, currentGroup, entity.position());
                     carriedWithoutClipping = movePreserved(entity, carry);
+                    if (carriedWithoutClipping) StructureCollisionSystem.markSupported(entity);
                 }
             } else if (StructureClimbingSystem.intersectsAnyClimbable(
                     structure, previousTransform, entity.getBoundingBox(),
@@ -214,6 +215,31 @@ public final class StructureMotionSystem {
                                    Vec3 worldPoint) {
         Vec3 groupPoint = previousGroup.toGroup(previousTransform.toLocal(worldPoint));
         return currentTransform.toWorld(currentGroup.fromGroup(groupPoint)).subtract(worldPoint);
+    }
+
+    public static Vec3 allowedTakeoffDrift(Entity entity, Vec3 drift) {
+        Vec3 world = StructureCollisionSystem.collideWithWorld(entity, drift);
+        return StructureCollisionSystem.collideMovement(entity, drift, world).allowed();
+    }
+
+    /** The horizontal velocity of the deck directly beneath the feet at takeoff. */
+    public static Vec3 takeoffMotion(Entity entity) {
+        if (!ownsDynamicStructureMovement(entity) || !entity.onGround() || entity.isPassenger()
+                || !StructureCollisionSystem.canCollide(entity)) return Vec3.ZERO;
+        AABB feet = entity.getBoundingBox();
+        for (CollidableStructure structure : StructureCollisionSystem.structuresNear(entity, feet.inflate(CARRY_SUPPORT_REACH))) {
+            StructureTransform current = structure.collisionTransform();
+            CollisionGroup group = StructureCollisionResolver.supportingGroup(
+                    current, StructureGeometry.solid(structure), feet, CARRY_SUPPORT_REACH);
+            if (group == null) continue;
+            CollisionGroup previous = groupNamed(StructureGeometry.previousSolid(structure), group.name());
+            if (previous == null || isSupportedByWorld(entity)) return Vec3.ZERO;
+            // Map the current contact point backwards, including rotation about the deck pivot.
+            Vec3 local = group.toGroup(current.toLocal(entity.position()));
+            Vec3 before = structure.previousCollisionTransform().toWorld(previous.fromGroup(local));
+            return new Vec3(entity.getX() - before.x, 0, entity.getZ() - before.z);
+        }
+        return Vec3.ZERO;
     }
 
     private static boolean movePreserved(Entity entity, Vec3 requested) {

@@ -71,6 +71,10 @@ and the space reserved by unfinished sites. Consume the item only after successf
 
 Artillery integrations extend `BallisticProjectile` and provide their own projectile catalog and
 `ImpactResolver`. Block-damage policy and player attribution stay with the consuming mod.
+`ImpactReactions.register` connects optional reactions to direct hits, fragments, surface impacts and blasts.
+Handlers receive a velocity change in metres/second and return `PASS`, `POSE` (keep ordinary motion), or
+`MOTION` (the handler owns motion). The first accepting handler runs. Impulses do not inflict extra damage;
+their coupling, radius, speed cap and reaction threshold are configured by `impact_rules.impulse`.
 `ImpactResolver.contactImpact` handles blunt strikes using energy in joules and an oriented
 contact box. Its local Z axis points into the wall; lateral spread damages connected exposed
 blocks without creating a projectile channel or blast crater.

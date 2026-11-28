@@ -73,7 +73,7 @@ public final class FragmentFlight {
                     material, visualBlock, 0, ProjectilePhysicsProfile.Blast.NONE, ProjectilePhysicsProfile.Fire.NONE);
             packets.add(new Packet(at, direction.scale(fragments.speedMps() / 20), profile, sample.weight()));
         }
-        CLOUDS.computeIfAbsent(level, ignored -> new ArrayList<>()).add(new Cloud(impacts, source, packets, breaker));
+        CLOUDS.computeIfAbsent(level, ignored -> new ArrayList<>()).add(new Cloud(impacts, source, packets));
         var state = BuiltInRegistries.BLOCK.get(visualBlock).defaultBlockState();
         var particle = new BlockParticleOption(BallisticsCommon.PARTICLES.FRAGMENT.get(), state);
         for (Packet packet : packets) {
@@ -106,8 +106,8 @@ public final class FragmentFlight {
                 float damage = (float) hit.getValue().damageHp();
                 if (damage > 0) cloud.source.damage().apply(hit.getKey(), damage);
                 if (target.isAlive()) {
-                    target.setDeltaMovement(target.getDeltaMovement().add(hit.getValue().velocityChangeMps().scale(1.0 / 20)));
-                    target.hurtMarked = true;
+                    ImpactReactions.apply(new ImpactReactions.Impact(level, target, target.getBoundingBox().getCenter(),
+                            hit.getValue().velocityChangeMps(), ImpactReactions.Kind.FRAGMENT, cloud.source));
                 }
             }
             if (!cloud.packets.isEmpty()) surviving.add(cloud);
@@ -160,9 +160,7 @@ public final class FragmentFlight {
             packet.position = result.exitPosition();
             packet.velocity = packet.velocity.normalize().scale(result.exitSpeedMps() / 20);
         } else if (block.getType() == HitResult.Type.BLOCK) {
-            // Fine fragment passage uses its own contact work; it never invokes the artillery's whole-voxel bore rule.
-            var drive = cloud.impacts.fragmentPassage(level, packet.profile, block, end, packet.velocity.scale(20),
-                    cloud.source.mayDamageBlocks(), cloud.breaker, packet.weight);
+            var drive = cloud.impacts.fragmentPassage(level, packet.profile, block, end, packet.velocity.scale(20));
             if (!drive.passedThrough()) return false;
             packet.position = drive.position();
             packet.velocity = packet.velocity.normalize().scale(drive.speed() / 20);
@@ -190,10 +188,9 @@ public final class FragmentFlight {
         final ImpactResolver impacts;
         final ImpactSource source;
         final List<Packet> packets;
-        @Nullable final Player breaker;
         int cursor;
-        Cloud(ImpactResolver impacts, ImpactSource source, List<Packet> packets, @Nullable Player breaker) {
-            this.impacts = impacts; this.source = source; this.packets = packets; this.breaker = breaker;
+        Cloud(ImpactResolver impacts, ImpactSource source, List<Packet> packets) {
+            this.impacts = impacts; this.source = source; this.packets = packets;
         }
     }
 }

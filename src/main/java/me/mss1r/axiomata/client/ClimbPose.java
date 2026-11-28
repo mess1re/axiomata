@@ -6,6 +6,7 @@ import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.model.geom.PartPose;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
 
 /**
  * Humanoid pose for an entity on a structure ladder: hands on the rungs, the body leaning with the
@@ -71,11 +72,38 @@ public final class ClimbPose {
         model.head.yRot = lookYaw * Mth.DEG_TO_RAD;
         model.head.zRot = 0.0F;
 
+        alignToSurface(model, entity, state);
+
         if (before != null) {
             before.blendInto(model, state.weight());
         }
         model.hat.copyFrom(model.head);
         return true;
+    }
+
+    /** Fits the existing pose to the rung plane without changing its authored joint angles. */
+    public static void alignToSurface(HumanoidModel<?> model, LivingEntity entity,
+                                     StructureClimbingSystem.ClimbPoseState state) {
+        if (!Float.isFinite(state.surfaceDistance())) return;
+        float sin = Mth.sin(state.inclineRadians()), cos = Mth.cos(state.inclineRadians());
+        float contact = (contactProjection(model.rightArm, -1, 10, 0, sin, cos)
+                + contactProjection(model.leftArm, 1, 10, 0, sin, cos)
+                + contactProjection(model.rightLeg, 0, 12, -2, sin, cos)
+                + contactProjection(model.leftLeg, 0, 12, -2, sin, cos)) * .25F;
+        float scale = entity instanceof Player ? .9375F : 1;
+        // LivingEntityRenderer inverts model Y/Z and translates its origin 1.501 blocks up.
+        float offset = -(state.surfaceDistance() * 16 / scale + 24.016F * sin + contact);
+        for (ModelPart part : new ModelPart[]{model.head, model.body, model.rightArm, model.leftArm,
+                model.rightLeg, model.leftLeg}) {
+            part.y -= sin * offset;
+            part.z += cos * offset;
+        }
+    }
+
+    private static float contactProjection(ModelPart part, float x, float y, float z,
+                                           float sin, float cos) {
+        float[] point = new Rotation(part.xRot, part.yRot, part.zRot).rotate(x, y, z);
+        return -(part.y + point[1]) * sin + (part.z + point[2]) * cos;
     }
 
     public static void reset(HumanoidModel<?> model) {

@@ -278,7 +278,7 @@ public final class ImpactResolver implements ImpactResults {
         double limit = Math.min(maxDistance, MAX_DRIVE_DISTANCE);
         double speed = velocity.length();
         if (speed < 1.0E-6D) {
-            return new Drive(false, entry, 0.0D, firstBlock, entry, faceNormal(firstBlock, entry));
+            return new Drive(false, entry, 0.0D, firstBlock, entry, Vec3.ZERO);
         }
         Vec3 direction = velocity.scale(1.0D / speed);
         Vec3 exit = entry;
@@ -298,7 +298,7 @@ public final class ImpactResolver implements ImpactResults {
             }
             previous = pos;
             BlockState state = level.getBlockState(pos);
-            double[] span = collisionSpan(level, pos, state, entry, direction);
+            CollisionSpan span = collisionSpan(level, pos, state, entry, direction);
             if (span == null) {
                 if (mouth != null && ++openSamples >= 2) {
                     double travelled = Math.min(limit, exit.distanceTo(entry) + 0.1D);
@@ -308,19 +308,19 @@ public final class ImpactResolver implements ImpactResults {
                 continue;
             }
             openSamples = 0;
-            Vec3 contact = entry.add(direction.scale(span[0]));
-            if (span[0] >= limit) break;
-            double end = Math.min(span[1], limit);
+            Vec3 contact = entry.add(direction.scale(span.enter()));
+            if (span.enter() >= limit) break;
+            double end = Math.min(span.exit(), limit);
             Material material = cracked(level, pos, state);
             double next = material == null ? 0.0D
-                    : speedThrough(material, physics.mass(), diameter, speed, end - Math.max(0, span[0]));
+                    : speedThrough(material, physics.mass(), diameter, speed, end - span.enter());
             double cost = material == null ? 0.0D
                     : material.breakEnergy() * (1.0D - StructuralDamageSystem.progress(level, pos, state));
             if (material == null || !canCut(physics, level, pos, state) || next < LEAST_FLIGHT_SPEED
                     || !breakThrough(level, pos, state, contact, direction, breaker, ejecta)) {
                 boolean denser = mouth == null || material == null || material.matter() > mouthMatter;
                 result = new Drive(false, contact, speed, pos, denser ? contact : mouth,
-                        denser ? faceNormal(pos, contact) : mouthFace);
+                        denser ? span.face() : mouthFace);
                 break;
             }
             // In mostly hollow blocks, most of the lost energy goes into the gaps rather than breaking material.
@@ -330,7 +330,7 @@ public final class ImpactResolver implements ImpactResults {
             // The crater starts where it entered solid material, not the leaves in front of it.
             if (mouth == null || material.matter() > mouthMatter) {
                 mouth = contact;
-                mouthFace = faceNormal(pos, contact);
+                mouthFace = span.face();
                 mouthMatter = material.matter();
             }
             spare += Math.max(0.0D, fracture - cost);
@@ -670,25 +670,19 @@ public final class ImpactResolver implements ImpactResults {
         return environment.blocks().breakBlock(level, pos, breaker);
     }
 
-    /** A narrow granular hit can pass through material without deleting a whole Minecraft block. */
+    /** Resolves a fragment's passage and energy loss through the existing block shape. */
     Drive fragmentPassage(ServerLevel level, ProjectilePhysicsProfile physics, net.minecraft.world.phys.BlockHitResult hit,
-                          Vec3 end, Vec3 velocity, boolean mayDamage, @Nullable Player breaker, double weight) {
+                          Vec3 end, Vec3 velocity) {
         double speed = velocity.length();
         Vec3 direction = velocity.normalize();
         BlockPos pos = hit.getBlockPos();
         BlockState state = level.getBlockState(pos);
         Material material = cracked(level, pos, state);
-        double[] span = collisionSpan(level, pos, state, hit.getLocation(), direction);
+        CollisionSpan span = collisionSpan(level, pos, state, hit.getLocation(), direction);
         if (material == null || span == null || !canCut(physics, level, pos, state))
             return new Drive(false, hit.getLocation(), 0, pos, hit.getLocation(), direction.reverse());
-        double distance = Math.min(span[1], end.distanceTo(hit.getLocation()));
+        double distance = Math.min(span.exit(), end.distanceTo(hit.getLocation()));
         double next = speedThrough(material, physics.mass(), physics.diameter().orElseThrow(), speed, distance);
-        double work = Math.max(0, physics.kineticEnergy(speed) - physics.kineticEnergy(next)) * weight;
-        if (mayDamage && material.breakEnergy() > 0 && environment.blocks().mayDamage(level, pos, state, breaker)) {
-            float crack = (float) Math.min(1, work / material.breakEnergy());
-            if (crack > 0 && StructuralDamageSystem.applyImpact(level, pos, crack, 1) == StructuralDamageSystem.ImpactResult.BREAK_BLOCK)
-                environment.blocks().breakBlock(level, pos, breaker);
-        }
         return new Drive(next > 0, hit.getLocation().add(direction.scale(distance + 1e-4)), next, pos,
                 hit.getLocation(), direction.reverse());
     }
@@ -776,61 +770,58 @@ public final class ImpactResolver implements ImpactResults {
         }
     }
 
-    /** Where a ray from {@code origin} enters and leaves a block's collision shape, or null if it misses. */
+    private record CollisionSpan(double enter, double exit, Vec3 face) {}
+
+    /** Entry and exit of the collision shape, retaining the face actually crossed by the ray. */
     @Nullable
-    private double[] collisionSpan(BlockGetter level, BlockPos pos, BlockState state,
-                                          Vec3 origin, Vec3 direction) {
-        if (state.isAir()) {
-            return null;
-        }
+    private CollisionSpan collisionSpan(BlockGetter level, BlockPos pos, BlockState state,
+                                         Vec3 origin, Vec3 direction) {
+        if (state.isAir()) return null;
         double enter = Double.POSITIVE_INFINITY;
         double exit = Double.NEGATIVE_INFINITY;
+        Vec3 face = Vec3.ZERO;
         for (AABB box : state.getCollisionShape(level, pos).toAabbs()) {
-            double[] span = raySpan(box.move(pos), origin, direction);
+            CollisionSpan span = raySpan(box.move(pos), origin, direction);
             if (span != null) {
-                enter = Math.min(enter, span[0]);
-                exit = Math.max(exit, span[1]);
+                if (span.enter() < enter) {
+                    enter = span.enter();
+                    face = span.face();
+                }
+                exit = Math.max(exit, span.exit());
             }
         }
-        return exit > enter ? new double[]{Math.max(0.0D, enter), exit} : null;
+        return exit > enter ? new CollisionSpan(Math.max(0.0D, enter), exit, face) : null;
     }
 
     @Nullable
-    private double[] raySpan(AABB box, Vec3 origin, Vec3 direction) {
+    private CollisionSpan raySpan(AABB box, Vec3 origin, Vec3 direction) {
         double enter = Double.NEGATIVE_INFINITY;
         double exit = Double.POSITIVE_INFINITY;
+        Vec3 face = Vec3.ZERO;
         double[] start = {origin.x, origin.y, origin.z};
         double[] step = {direction.x, direction.y, direction.z};
         double[] min = {box.minX, box.minY, box.minZ};
         double[] max = {box.maxX, box.maxY, box.maxZ};
         for (int axis = 0; axis < 3; axis++) {
             if (Math.abs(step[axis]) < 1.0E-9D) {
-                if (start[axis] < min[axis] || start[axis] > max[axis]) {
-                    return null;
-                }
+                if (start[axis] < min[axis] || start[axis] > max[axis]) return null;
                 continue;
             }
             double first = (min[axis] - start[axis]) / step[axis];
             double second = (max[axis] - start[axis]) / step[axis];
-            enter = Math.max(enter, Math.min(first, second));
+            double near = Math.min(first, second);
+            if (near > enter) {
+                enter = near;
+                double normal = -Math.signum(step[axis]);
+                face = switch (axis) {
+                    case 0 -> new Vec3(normal, 0, 0);
+                    case 1 -> new Vec3(0, normal, 0);
+                    default -> new Vec3(0, 0, normal);
+                };
+            }
             exit = Math.min(exit, Math.max(first, second));
         }
-        return exit < Math.max(0.0D, enter) ? null : new double[]{enter, exit};
-    }
-
-    /** Position and speed after penetration, with the last contact block and outward crater face. */
-
-
-    /** The outward normal of the face of the block at {@code pos} that {@code contact} lies on. */
-    private Vec3 faceNormal(BlockPos pos, Vec3 contact) {
-        Vec3 offset = contact.subtract(Vec3.atCenterOf(pos));
-        double x = Math.abs(offset.x);
-        double y = Math.abs(offset.y);
-        double z = Math.abs(offset.z);
-        if (x >= y && x >= z) {
-            return new Vec3(Math.signum(offset.x), 0.0D, 0.0D);
-        }
-        return y >= z ? new Vec3(0.0D, Math.signum(offset.y), 0.0D) : new Vec3(0.0D, 0.0D, Math.signum(offset.z));
+        return exit < Math.max(0.0D, enter) ? null : new CollisionSpan(enter, exit, face);
     }
 
     private record Target(BlockPos pos, double breakEnergy, double lift, double distance, boolean mayBreak) {

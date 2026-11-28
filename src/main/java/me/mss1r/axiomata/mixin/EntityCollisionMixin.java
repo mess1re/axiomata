@@ -19,6 +19,18 @@ public abstract class EntityCollisionMixin {
     @Unique
     private boolean axiomata$supportedByStructure;
 
+    // A reloaded load may tick before its platform. Index both as soon as the level tracks them.
+    @Inject(method = "setLevelCallback", at = @At("TAIL"))
+    private void axiomata$trackStructure(net.minecraft.world.level.entity.EntityInLevelCallback callback, CallbackInfo ci) {
+        if ((Object) this instanceof CollidableStructure structure) {
+            if (callback == net.minecraft.world.level.entity.EntityInLevelCallback.NULL) {
+                StructureCollisionSystem.unregister(structure);
+            } else {
+                StructureCollisionSystem.register(structure);
+            }
+        }
+    }
+
     @Inject(method = "move", at = @At("HEAD"))
     private void axiomata$resetStructureSupport(MoverType moverType, Vec3 movement, CallbackInfo callbackInfo) {
         axiomata$supportedByStructure = false;

@@ -14,6 +14,11 @@
     "WalkNodeEvaluatorMixin"
   ],
   "client": [
+    "client.WeightedCrackModels",
+    "client.MultipartCrackModels",
+    "client.CrackRenderBuffersMixin",
+    "client.LevelCrackRenderMixin",
+    "client.BlockCrackRenderMixin",
     "client.GameRendererMixin",
     "client.HumanoidModelMixin",
     "client.LivingEntityRendererMixin"

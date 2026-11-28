@@ -3,6 +3,7 @@ package me.mss1r.axiomata.collision.system;
 import java.util.List;
 import me.mss1r.axiomata.collision.CollidableStructure;
 import me.mss1r.axiomata.collision.StructureGeometry;
+import me.mss1r.axiomata.collision.StructureTransform;
 import me.mss1r.axiomata.collision.StructureCollisionResolver;
 import me.mss1r.axiomata.collision.StructureCollisionRegistry;
 import net.minecraft.world.entity.Entity;
@@ -51,6 +52,11 @@ public final class StructureCollisionSystem {
         double height = entity.maxUpStep();
         AABB path = box.expandTowards(requestedMovement)
                 .expandTowards(0, Math.max(height, MAX_STRUCTURE_STEP), 0).inflate(BOUNDS_MARGIN);
+        boolean feetSupported = false;
+        if (vanillaMovement.y < 0 && entity instanceof CollidableStructure hybrid && !hybrid.movesByGeometry()) {
+            AABB bounds = StructureCollisionRegistry.worldBounds(hybrid);
+            if (bounds != null) path = path.minmax(bounds.expandTowards(vanillaMovement));
+        }
         List<CollidableStructure> nearby = structuresNear(entity, path).stream()
                 .filter(structure -> !StructureClimbingSystem.isGuidedClimbing(entity, structure)).toList();
         if (nearby.isEmpty()) return new Movement(vanillaMovement, false);
@@ -59,6 +65,23 @@ public final class StructureCollisionSystem {
             SupportedStructures assembly = SupportedStructures.of((Entity & CollidableStructure) entity,
                     StructureGeometry.solid(structure), other -> false);
             nearby = nearby.stream().filter(other -> !assembly.contains(other)).toList();
+            // Wheels can stand on a deck edge outside the vanilla body box.
+            // Constrain only the descent; native stepping and horizontal collision still run below.
+            if (!structure.movesByGeometry() && vanillaMovement.y < 0) {
+                var frame = structure.collisionTransform();
+                var end = new StructureTransform(frame.x() + vanillaMovement.x, frame.y(),
+                        frame.z() + vanillaMovement.z, frame.yawDegrees());
+                var feet = StructureGeometry.supportContact(structure);
+                for (var platform : nearby) {
+                    var down = StructureCollisionResolver.resolveStructureMovement(end, feet,
+                            platform.collisionTransform(), StructureGeometry.solid(platform),
+                            new Vec3(0, vanillaMovement.y, 0));
+                    if (down.isSupported() && down.allowed().y > vanillaMovement.y) {
+                        feetSupported = true;
+                        vanillaMovement = new Vec3(vanillaMovement.x, down.allowed().y, vanillaMovement.z);
+                    }
+                }
+            }
         }
         if (height > 0) {
             for (CollidableStructure structure : nearby) {
@@ -66,7 +89,7 @@ public final class StructureCollisionSystem {
             }
         }
         Movement result = resolve(entity, box, vanillaMovement, nearby);
-        boolean grounded = entity.onGround() || requestedMovement.y < 0 && result.supported();
+        boolean grounded = entity.onGround() || requestedMovement.y < 0 && (feetSupported || result.supported());
         if (height > 0 && grounded && requestedMovement.y <= 0
                 && result.allowed().horizontalDistanceSqr() < requestedMovement.horizontalDistanceSqr() - 1.0E-8D) {
             // Match vanilla's up/across/down step, checking both world and structure geometry.
@@ -80,7 +103,7 @@ public final class StructureCollisionSystem {
                 return new Movement(stepped, down.supported());
             }
         }
-        return new Movement(result.allowed(), result.supported()
+        return new Movement(result.allowed(), (feetSupported || result.supported())
                 && requestedMovement.y <= ASCENDING_EPSILON && vanillaMovement.y <= ASCENDING_EPSILON);
     }
 

@@ -161,8 +161,18 @@ public final class StructureClimbingSystem {
         GUIDED_CLIMBS.put(entity,
                 new GuidedClimb(new WeakReference<>(structure), entity.level().getGameTime()));
         if (structurePosition.y + entity.getBbHeight() * HAND_HEIGHT_FRACTION <= climbable.releaseY()) {
-            rememberClimbPoseAttachment(entity, structure, 0.0F,
-                    climberYawDegrees(structure, climbable));
+            float incline = (float) Math.atan(Math.abs(climbable.approachPerRise()));
+            float yaw = climberYawDegrees(structure, climbable);
+            double approachAtFeet = Double.isFinite(climbable.approachAtPathTop())
+                    ? climbable.approachAtPathTop()
+                    + (groupPosition.y - climbable.pathTopY()) * climbable.approachPerRise()
+                    : climbableCenter(collision, climbable.approachAxis() == Direction.Axis.X
+                    ? Direction.Axis.Z : Direction.Axis.X);
+            Vec3 onSurface = climbable.approachAxis() == Direction.Axis.X
+                    ? new Vec3(approachAtFeet, groupPosition.y, groupPosition.z)
+                    : new Vec3(groupPosition.x, groupPosition.y, approachAtFeet);
+            markClimbPoseAttachment(entity, structure, incline, yaw,
+                    transform.toWorld(collision.fromGroup(onSurface)));
         }
         return transform.directionToWorld(collision.fromGroupDirection(climbing));
     }
@@ -265,11 +275,23 @@ public final class StructureClimbingSystem {
     /** Entry point for traversal implementations that do not use Axiomata climbable groups. */
     public static void markClimbPoseAttachment(Entity entity, CollidableStructure structure,
                                                float inclineRadians, float uphillYawDegrees) {
-        rememberClimbPoseAttachment(entity, structure, inclineRadians, uphillYawDegrees);
+        rememberClimbPoseAttachment(entity, structure, inclineRadians, uphillYawDegrees, Float.NaN);
+    }
+
+    /** The rung surface fixes visual hand/foot contact independently of the movement envelope. */
+    public static void markClimbPoseAttachment(Entity entity, CollidableStructure structure,
+                                               float inclineRadians, float uphillYawDegrees, Vec3 surfacePoint) {
+        float incline = Math.min(Math.abs(inclineRadians), Mth.HALF_PI);
+        Vec3 forward = Vec3.directionFromRotation(0, uphillYawDegrees);
+        Vec3 normal = new Vec3(-forward.x * Math.cos(incline), Math.sin(incline),
+                -forward.z * Math.cos(incline));
+        float distance = (float) entity.position().subtract(surfacePoint).dot(normal);
+        rememberClimbPoseAttachment(entity, structure, incline, uphillYawDegrees, distance);
     }
 
     private static void rememberClimbPoseAttachment(Entity entity, CollidableStructure structure,
-                                                    float inclineRadians, float uphillYawDegrees) {
+                                                    float inclineRadians, float uphillYawDegrees,
+                                                    float surfaceDistance) {
         if (!entity.level().isClientSide) {
             return;
         }
@@ -281,7 +303,7 @@ public final class StructureClimbingSystem {
         CLIMB_POSE_ATTACHMENTS.put(entity,
                 new ClimbPoseAttachment(new WeakReference<>(structure), startedAt, now,
                         Mth.clamp(Math.abs(inclineRadians), 0.0F, Mth.HALF_PI),
-                        Mth.wrapDegrees(uphillYawDegrees)));
+                        Mth.wrapDegrees(uphillYawDegrees), surfaceDistance));
     }
 
     public static ClimbPoseState getClimbPoseState(Entity entity, float partialTick) {
@@ -308,7 +330,7 @@ public final class StructureClimbingSystem {
                 : Mth.clamp((float) (1.0D - (sinceTouched - fadeOutStart) / CLIMB_POSE_FADE_OUT_TICKS),
                 0.0F, 1.0F);
         return new ClimbPoseState(Math.min(fadeIn, fadeOut), attachment.inclineRadians(),
-                attachment.uphillYawDegrees());
+                attachment.uphillYawDegrees(), attachment.surfaceDistance());
     }
 
     private static boolean hasRecentClimbAttachment(Entity entity, CollidableStructure structure) {
@@ -343,10 +365,14 @@ public final class StructureClimbingSystem {
 
     private record ClimbPoseAttachment(WeakReference<CollidableStructure> structure,
                                        long startedAt, long touchedAt, float inclineRadians,
-                                       float uphillYawDegrees) {
+                                       float uphillYawDegrees, float surfaceDistance) {
     }
 
-    public record ClimbPoseState(float weight, float inclineRadians, float uphillYawDegrees) {
+    public record ClimbPoseState(float weight, float inclineRadians, float uphillYawDegrees,
+                                 float surfaceDistance) {
+        public ClimbPoseState(float weight, float inclineRadians, float uphillYawDegrees) {
+            this(weight, inclineRadians, uphillYawDegrees, Float.NaN);
+        }
         private static final ClimbPoseState INACTIVE = new ClimbPoseState(0.0F, 0.0F, 0.0F);
     }
 }

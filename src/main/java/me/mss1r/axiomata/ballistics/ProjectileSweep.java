@@ -114,7 +114,9 @@ public final class ProjectileSweep {
                 if (modelBounds == null || !modelBounds.inflate(hitboxPadding).intersects(searchBox)) {
                     continue;
                 }
-                hit = StructureCollisionResolver.clipSegment(structure, previousPos, end, hitboxPadding);
+                double padding = target instanceof ProjectileContactTarget && !(projectile instanceof BallisticProjectile)
+                        ? 0 : hitboxPadding;
+                hit = StructureCollisionResolver.clipSegment(structure, previousPos, end, padding);
             } else {
                 AABB targetBox = target.getBoundingBox().inflate(hitboxPadding);
                 hit = targetBox.contains(previousPos)

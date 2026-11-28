@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.1.0-beta.11
+
+### Added
+
+- Energy-limited impact impulses with cover, target mass and knockback resistance.
+- Shared reaction hooks for ragdoll integrations.
+- Supported mass queries for stacked structures and rope rendering for integrating mods.
+
+### Fixed
+
+- Reduced frame-time cost when many damaged blocks are visible.
+- Correct crater orientation when a projectile hits a block edge.
+- Fine fragments no longer damage terrain around an impact.
+
 ## 0.1.0-beta.10
 
 ### Added

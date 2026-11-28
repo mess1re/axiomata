@@ -116,6 +116,14 @@ public final class StructureCollisionRegistry {
 
     /** Structures whose bounds reach the path, in registration order. */
     public static List<CollidableStructure> structuresNear(Entity movingEntity, AABB path, double margin) {
+        var found = geometryNear(movingEntity, path, margin);
+        if (movingEntity instanceof CollidableStructure moving)
+            found.removeIf(other -> !moving.resolvesContactWith(other) || !other.resolvesContactWith(moving));
+        return found;
+    }
+
+    /** Includes custom-contact pairs for ray casting and articulated support probes. */
+    public static List<CollidableStructure> geometryNear(Entity movingEntity, AABB path, double margin) {
         reindexMoved();
         AABB reach = path.inflate(margin);
         List<Entry> found = new ArrayList<>();

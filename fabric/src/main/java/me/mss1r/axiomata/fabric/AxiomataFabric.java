@@ -20,9 +20,13 @@ public final class AxiomataFabric implements ModInitializer {
         //? if >=1.21 {
         NeoForgeConfigRegistry.INSTANCE.register(Axiomata.MOD_ID, ModConfig.Type.CLIENT, AxiomataClientConfig.SPEC);
         NeoForgeConfigRegistry.INSTANCE.register(Axiomata.MOD_ID, ModConfig.Type.SERVER, BlueprintServerConfig.SPEC);
+        NeoForgeConfigRegistry.INSTANCE.register(Axiomata.MOD_ID, ModConfig.Type.SERVER,
+                me.mss1r.axiomata.config.BallisticsServerConfig.SPEC, "axiomata-ballistics-server.toml");
         //?} else {
         /*ForgeConfigRegistry.INSTANCE.register(Axiomata.MOD_ID, ModConfig.Type.CLIENT, AxiomataClientConfig.SPEC);
         ForgeConfigRegistry.INSTANCE.register(Axiomata.MOD_ID, ModConfig.Type.SERVER, BlueprintServerConfig.SPEC);
+        ForgeConfigRegistry.INSTANCE.register(Axiomata.MOD_ID, ModConfig.Type.SERVER,
+                me.mss1r.axiomata.config.BallisticsServerConfig.SPEC, "axiomata-ballistics-server.toml");
         *///?}
         FabricEvents.register();
         BlueprintCommon.initialize();

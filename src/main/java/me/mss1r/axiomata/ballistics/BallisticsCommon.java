@@ -19,6 +19,7 @@ public final class BallisticsCommon {
     private BallisticsCommon() {}
 
     public static void initialize() {
+        me.mss1r.axiomata.ballistics.network.BlockCrackS2CPacket.register();
         me.mss1r.axiomata.ballistics.profile.ImpactProfiles.initialize();
         me.mss1r.axiomata.collision.StructureLoad.initialize();
         PARTICLES.register();

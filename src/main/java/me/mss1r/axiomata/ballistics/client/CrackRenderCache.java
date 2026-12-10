@@ -73,21 +73,16 @@ public final class CrackRenderCache implements AutoCloseable {
         active = true;
         frame++;
         dynamic.clear();
+        var structural = ClientBlockCracks.visibleProgress();
         for (var tracked : progress.long2ObjectEntrySet()) {
-            if (tracked.getValue().isEmpty()) continue;
             long key = tracked.getLongKey();
-            int stage = tracked.getValue().last().getProgress();
-            Entry entry = entries.get(key);
-            if (entry == null) {
-                entry = new Entry(BlockPos.of(key));
-                entries.put(key, entry);
-            }
-            entry.seen = frame;
-            if (entry.stage != stage) {
-                entry.stage = stage;
-                if (entry.section != null) entry.section.dirty = true;
-            }
-            if (!entry.cached) dynamic.put(key, tracked.getValue());
+            var vanilla = tracked.getValue();
+            var own = structural.get(key);
+            var selected = own == null ? vanilla : stronger(vanilla, own.progress());
+            track(key, selected);
+        }
+        for (var tracked : structural.long2ObjectEntrySet()) {
+            if (!progress.containsKey(tracked.getLongKey())) track(tracked.getLongKey(), tracked.getValue().progress());
         }
         Iterator<Entry> iterator = entries.values().iterator();
         while (iterator.hasNext()) {
@@ -100,6 +95,25 @@ public final class CrackRenderCache implements AutoCloseable {
             iterator.remove();
         }
         return dynamic;
+    }
+
+    static SortedSet<BlockDestructionProgress> stronger(SortedSet<BlockDestructionProgress> vanilla,
+                                                        SortedSet<BlockDestructionProgress> structural) {
+        return vanilla.isEmpty() || (!structural.isEmpty()
+                && structural.last().getProgress() > vanilla.last().getProgress()) ? structural : vanilla;
+    }
+
+    private void track(long key, SortedSet<BlockDestructionProgress> progress) {
+        if (progress.isEmpty()) return;
+        int stage = progress.last().getProgress();
+        Entry entry = entries.get(key);
+        if (entry == null) { entry = new Entry(BlockPos.of(key)); entries.put(key, entry); }
+        entry.seen = frame;
+        if (entry.stage != stage) {
+            entry.stage = stage;
+            if (entry.section != null) entry.section.dirty = true;
+        }
+        if (!entry.cached) dynamic.put(key, progress);
     }
 
     /** Called after other mods have applied the block's render pose, including Sable's moving-world transform. */

@@ -1,6 +1,7 @@
 package me.mss1r.axiomata.ballistics.damage;
 
 import net.minecraft.core.BlockPos;
+import me.mss1r.axiomata.config.BallisticsServerConfig;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
@@ -66,7 +67,11 @@ public final class StructuralDamageSystem {
 
     public static void tick(ServerLevel level) {
         Cracks cracks = Cracks.of(level);
-        boolean refresh = level.getGameTime() % OVERLAY_REFRESH_TICKS == 0L;
+        boolean visible = BallisticsServerConfig.showBlockDamage();
+        boolean changed = cracks.overlaysVisible != visible;
+        if (changed) BlockCrackOverlay.reset(level);
+        cracks.overlaysVisible = visible;
+        boolean refresh = visible && (changed || level.getGameTime() % OVERLAY_REFRESH_TICKS == 0L);
         Iterator<Map.Entry<BlockPos, Crack>> iterator = cracks.cracks.entrySet().iterator();
         while (iterator.hasNext()) {
             Map.Entry<BlockPos, Crack> tracked = iterator.next();
@@ -106,6 +111,7 @@ public final class StructuralDamageSystem {
         private static final String TAG_PROGRESS = "Progress";
 
         private final Map<BlockPos, Crack> cracks = new HashMap<>();
+        private boolean overlaysVisible = true;
 
         static Cracks of(ServerLevel level) {
             //? if <1.21 {

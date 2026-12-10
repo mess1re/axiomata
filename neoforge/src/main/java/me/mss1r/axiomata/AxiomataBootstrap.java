@@ -17,6 +17,8 @@ import net.neoforged.neoforge.common.NeoForge;
 public final class AxiomataBootstrap {
     public AxiomataBootstrap(IEventBus modEventBus, ModContainer modContainer) {
         modContainer.registerConfig(ModConfig.Type.CLIENT, AxiomataClientConfig.SPEC);
+        modContainer.registerConfig(ModConfig.Type.SERVER,
+                me.mss1r.axiomata.config.BallisticsServerConfig.SPEC, "axiomata-ballistics-server.toml");
         BlueprintModule.initialize(modEventBus, modContainer, net.neoforged.neoforge.common.NeoForge.EVENT_BUS);
         CollisionModule.initialize();
         BallisticsModule.initialize(modEventBus, net.neoforged.neoforge.common.NeoForge.EVENT_BUS);

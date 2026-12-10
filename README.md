@@ -112,6 +112,15 @@ ForgeGradle projects should pass the coordinate through `fg.deobf(...)`.
 Fabric Loom projects should use `modImplementation(...)` and also declare the repositories for
 Fabric API and Forge Config API Port. The Fabric artifact IDs are `1.20.1-fabric` and `1.21.1-fabric`.
 
+## Structural crack display
+
+Axiomata sends structural damage overlays separately from ordinary player mining. Both switches below default to `true`:
+
+- Client: `config/axiomata-client.toml`, `[blockDamage] showBlockDamage`. Hides only Axiomata's structural cracks locally; normal mining remains visible. Turning it back on restores current, unexpired overlays.
+- Server: `<world>/serverconfig/axiomata-ballistics-server.toml`, `[blockDamage] showBlockDamage`. Turning it off clears structural overlays for connected players and stops their updates. Turning it back on refreshes loaded damaged blocks.
+
+Neither switch removes accumulated damage, changes destruction thresholds, disables block destruction, or controls flying debris. With the server switch off, the client cannot enable the missing overlays. Install the updated Axiomata on both sides: structural overlays now use a dedicated Axiomata payload rather than vanilla breaker IDs.
+
 ## Building
 
 Run `./gradlew build` (`gradlew.bat build` on Windows). Version-specific jars are written to

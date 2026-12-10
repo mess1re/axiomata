@@ -21,6 +21,8 @@ public final class AxiomataBootstrap {
         IEventBus modEventBus = FMLJavaModLoadingContext.get().getModEventBus();
         EventBuses.registerModEventBus(Axiomata.MOD_ID, modEventBus);
         ModLoadingContext.get().registerConfig(ModConfig.Type.CLIENT, AxiomataClientConfig.SPEC);
+        ModLoadingContext.get().registerConfig(ModConfig.Type.SERVER,
+                me.mss1r.axiomata.config.BallisticsServerConfig.SPEC, "axiomata-ballistics-server.toml");
         BlueprintModule.initialize(modEventBus, net.minecraftforge.common.MinecraftForge.EVENT_BUS);
         CollisionModule.initialize();
         BallisticsModule.initialize(modEventBus, net.minecraftforge.common.MinecraftForge.EVENT_BUS);

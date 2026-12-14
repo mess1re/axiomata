@@ -15,12 +15,14 @@ public final class BlueprintServerConfig {
     private static final ForgeConfigSpec.IntValue MIN_STAGE_HITS;
     private static final ForgeConfigSpec.IntValue MAX_STAGE_HITS;
     private static final ForgeConfigSpec.IntValue HIT_COOLDOWN_TICKS;
+    private static final ForgeConfigSpec.ConfigValue<java.util.List<? extends String>> DISABLED;
     *///?} else {
     public static final ModConfigSpec SPEC;
     private static final ModConfigSpec.DoubleValue HITS_PER_ITEM;
     private static final ModConfigSpec.IntValue MIN_STAGE_HITS;
     private static final ModConfigSpec.IntValue MAX_STAGE_HITS;
     private static final ModConfigSpec.IntValue HIT_COOLDOWN_TICKS;
+    private static final ModConfigSpec.ConfigValue<java.util.List<? extends String>> DISABLED;
     //?}
 
     static {
@@ -34,6 +36,9 @@ public final class BlueprintServerConfig {
                 .defineInRange("configVersion", Axiomata.CONFIG_FORMAT_VERSION, 1, Integer.MAX_VALUE);
         builder.push("construction");
 
+        DISABLED = builder.comment("Blueprint IDs that cannot be drawn or deployed. Existing builds keep their definitions.")
+                .defineListAllowEmpty(java.util.List.of("disabledBlueprints"), () -> java.util.List.<String>of(),
+                        value -> value instanceof String id && !id.isBlank());
         HITS_PER_ITEM = builder
                 .comment("Hammer blows a construction stage takes for each item it fits.")
                 .defineInRange("hitsPerItem", 1.0D, 0.05D, 20.0D);
@@ -53,6 +58,10 @@ public final class BlueprintServerConfig {
     }
 
     private BlueprintServerConfig() {
+    }
+
+    public static boolean disabled(String id) {
+        return id != null && DISABLED.get().contains(id);
     }
 
     public static double getHitsPerItem() {

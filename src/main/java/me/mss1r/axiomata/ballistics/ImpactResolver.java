@@ -133,6 +133,11 @@ public final class ImpactResolver implements ImpactResults {
      */
     public void contactImpact(ServerLevel level, OrientedBox contact, double energy, double spread,
                               @Nullable Player breaker) {
+        contactImpact(level, contact, energy, spread, breaker, null);
+    }
+
+    public void contactImpact(ServerLevel level, OrientedBox contact, double energy, double spread,
+                              @Nullable Player breaker, @Nullable net.minecraft.world.entity.Entity machine) {
         if (!(energy > 0.0D) || !Double.isFinite(energy) || !Double.isFinite(spread) || spread < 0.0D) {
             return;
         }
@@ -161,7 +166,7 @@ public final class ImpactResolver implements ImpactResults {
             BlockState state = level.getBlockState(pos);
             Material material = material(level, pos, state);
             targets.add(new ContactTarget(pos, material == null ? Double.POSITIVE_INFINITY
-                    : material.breakEnergy(), weight, environment.blocks().mayDamage(level, pos, state, breaker)));
+                    : material.breakEnergy(), weight, environment.blocks().mayDamage(level, pos, state, breaker, null, machine)));
             for (Direction direction : Direction.values()) {
                 fringe.add(pos.relative(direction));
             }
@@ -175,7 +180,7 @@ public final class ImpactResolver implements ImpactResults {
             float progress = target.breakEnergy() == 0.0D ? 1.0F : (float) (share / target.breakEnergy());
             if (StructuralDamageSystem.applyImpact(level, target.pos(), progress, 1.0F)
                     == StructuralDamageSystem.ImpactResult.BREAK_BLOCK) {
-                environment.blocks().breakBlock(level, target.pos(), breaker);
+                environment.blocks().breakBlock(level, target.pos(), breaker, null, machine);
             }
         }
     }
@@ -273,7 +278,7 @@ public final class ImpactResolver implements ImpactResults {
     public Drive drive(ServerLevel level, ProjectilePhysicsProfile physics, double diameter,
                        Vec3 entry, BlockPos firstBlock, Vec3 velocity, @Nullable Player breaker, double maxDistance,
                        @Nullable ImpactSource source) {
-        Ejecta ejecta = source == null ? null : new Ejecta();
+        Ejecta ejecta = source == null ? null : new Ejecta(source);
         if (!Double.isFinite(maxDistance) || maxDistance < 0) throw new IllegalArgumentException("Invalid drive distance");
         double limit = Math.min(maxDistance, MAX_DRIVE_DISTANCE);
         double speed = velocity.length();
@@ -343,7 +348,7 @@ public final class ImpactResolver implements ImpactResults {
                     mouth != null ? mouth : entry, mouthFace != null ? mouthFace : direction.reverse());
         }
         crush(level, result.mouth(), result.face(), direction, spare, diameter, 0.0D, physics.hardness(), breaker, ejecta);
-        if (ejecta != null) ejecta.emit(level, source, result.mouth(), result.face(),
+        if (ejecta != null) ejecta.emit(level, result.mouth(), result.face(),
                 Math.max(0, physics.kineticEnergy(velocity.length()) - physics.kineticEnergy(result.speed())), breaker);
         return result;
     }
@@ -361,7 +366,7 @@ public final class ImpactResolver implements ImpactResults {
     public void stop(ServerLevel level, Vec3 center, Vec3 outward, Vec3 along,
                      ProjectilePhysicsProfile physics, double speed, double diameter,
                      @Nullable Player breaker, @Nullable ImpactSource source) {
-        Ejecta ejecta = source == null ? null : new Ejecta();
+        Ejecta ejecta = source == null ? null : new Ejecta(source);
         Vec3 into = outward.lengthSqr() > 1.0E-8D ? outward.normalize().scale(-0.5D) : Vec3.ZERO;
         BlockPos struckPos = BlockPos.containing(center.add(into));
         BlockState struck = level.getBlockState(struckPos);
@@ -370,7 +375,7 @@ public final class ImpactResolver implements ImpactResults {
         double energy = physics.kineticEnergy(speed) * craterYield(speed);
         crush(level, center, outward, along, energy * FRACTURE_SHARE * kept(physics.hardness(), struck), diameter,
                 channel, physics.hardness(), breaker, ejecta);
-        if (ejecta != null) ejecta.emit(level, source, center, outward, physics.kineticEnergy(speed), breaker);
+        if (ejecta != null) ejecta.emit(level, center, outward, physics.kineticEnergy(speed), breaker);
     }
 
     /**
@@ -426,9 +431,9 @@ public final class ImpactResolver implements ImpactResults {
 
     public void blast(ServerLevel level, Vec3 center, Vec3 outward, double energy, @Nullable Player breaker,
                       @Nullable ImpactSource source) {
-        Ejecta ejecta = source == null ? null : new Ejecta();
+        Ejecta ejecta = source == null ? null : new Ejecta(source);
         crush(level, center, outward, null, energy * BLAST_SHARE, 0.0D, 0.0D, Double.POSITIVE_INFINITY, breaker, ejecta);
-        if (ejecta != null) ejecta.emit(level, source, center, outward, energy * BLAST_SHARE, breaker);
+        if (ejecta != null) ejecta.emit(level, center, outward, energy * BLAST_SHARE, breaker);
     }
 
     /**
@@ -487,7 +492,7 @@ public final class ImpactResolver implements ImpactResults {
                 double climb = Math.max(0.0D, -offset.y) * upward;
                 double lift = material.drag() * DENSITY_PER_DRAG * material.volume() * GRAVITY * climb;
                 (inCrater ? targets : around).add(new Target(pos.immutable(), material.breakEnergy(), lift, distance,
-                        environment.blocks().mayDamage(level, pos, state, breaker)));
+                        environment.blocks().mayDamage(level, pos, state, breaker, sourceOf(ejecta), null)));
             }
         }
         targets.sort(Comparator.comparingDouble(Target::distance));
@@ -649,25 +654,25 @@ public final class ImpactResolver implements ImpactResults {
         if (level.getBlockState(pos).isAir()) return;
         if (ejecta != null && material != null) {
             var plan = environment.debris().planDestroyedBlock(level, pos, center, outward, debrisPower);
-            if (environment.blocks().breakBlock(level, pos, breaker)) ejecta.add(pos, state, material, plan);
+            if (environment.blocks().breakBlock(level, pos, breaker, sourceOf(ejecta), null)) ejecta.add(pos, state, material, plan);
         } else if (!environment.debris().launchDestroyedBlock(level, pos, center, outward, debrisPower, breaker)) {
-            environment.blocks().breakBlock(level, pos, breaker);
+            environment.blocks().breakBlock(level, pos, breaker, sourceOf(ejecta), null);
         }
     }
 
     private boolean breakThrough(ServerLevel level, BlockPos pos, BlockState state, Vec3 contact,
                                  Vec3 direction, @Nullable Player breaker, @Nullable Ejecta ejecta) {
-        if (!environment.blocks().mayDamage(level, pos, state, breaker)) return false;
+        if (!environment.blocks().mayDamage(level, pos, state, breaker, sourceOf(ejecta), null)) return false;
         Material material = material(level, pos, state);
         StructuralDamageSystem.applyImpact(level, pos, 1.0F, 1.0F);
         if (ejecta != null && material != null) {
             var plan = environment.debris().planDestroyedBlock(level, pos, contact, direction.reverse(), 2.0F);
-            boolean removed = environment.blocks().breakBlock(level, pos, breaker);
+            boolean removed = environment.blocks().breakBlock(level, pos, breaker, sourceOf(ejecta), null);
             if (removed) ejecta.add(pos, state, material, plan);
             return removed;
         }
         if (environment.debris().launchDestroyedBlock(level, pos, contact, direction.reverse(), 2.0F, breaker)) return true;
-        return environment.blocks().breakBlock(level, pos, breaker);
+        return environment.blocks().breakBlock(level, pos, breaker, sourceOf(ejecta), null);
     }
 
     /** Resolves a fragment's passage and energy loss through the existing block shape. */
@@ -700,7 +705,14 @@ public final class ImpactResolver implements ImpactResults {
                                  @Nullable DebrisPhysics.LaunchPlan coarse) {}
 
     /** Physical fractions are allocated before the optional coarse entities are created. */
+    private static @Nullable ImpactSource sourceOf(@Nullable Ejecta ejecta) {
+        return ejecta == null ? null : ejecta.source;
+    }
+
     private final class Ejecta {
+        private final ImpactSource source;
+        Ejecta(ImpactSource source) { this.source = source; }
+
         private final java.util.Map<BlockPos, FreedMaterial> freed = new java.util.LinkedHashMap<>();
         void add(BlockPos pos, BlockState state, Material physical, @Nullable DebrisPhysics.LaunchPlan coarse) {
             double volume = physical.volume() * physical.matter();
@@ -709,7 +721,7 @@ public final class ImpactResolver implements ImpactResults {
                     .orElseGet(() -> secondaryMaterial(state));
             freed.putIfAbsent(pos.immutable(), new FreedMaterial(pos.immutable(), state, volume, calibrated, coarse));
         }
-        void emit(ServerLevel level, ImpactSource source, Vec3 at, Vec3 outward, double lostKineticEnergy,
+        void emit(ServerLevel level, Vec3 at, Vec3 outward, double lostKineticEnergy,
                   @Nullable Player breaker) {
             double totalMass = freed.values().stream().mapToDouble(part -> part.volume() * part.material().density()).sum();
             if (!(totalMass > 0)) return;

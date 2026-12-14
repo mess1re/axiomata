@@ -1,5 +1,6 @@
 package me.mss1r.axiomata.ballistics;
 
+import me.mss1r.axiomata.ballistics.api.BlockDamagePolicy;
 import me.mss1r.axiomata.platform.AxiomataPlatform;
 
 import com.mojang.authlib.GameProfile;
@@ -41,7 +42,24 @@ public final class ProtectedBlockAccess {
      * spawn protection apply.
      */
     public boolean mayDamage(ServerLevel level, BlockPos pos, BlockState state, @Nullable Player breaker) {
-        return switch (policy.get()) {
+        return mayDamage(level, pos, state, breaker, null, null);
+    }
+
+    boolean mayDamage(ServerLevel level, BlockPos pos, BlockState state, @Nullable Player breaker,
+                      @Nullable ImpactSource source, @Nullable Entity machine) {
+        Policy mode = policy.get();
+        if (mode == Policy.NEVER) return false;
+        if (BlockDamagePolicy.hasRules()) {
+            var direct = source == null ? null : source.direct();
+            if (direct instanceof BallisticProjectile projectile && !(projectile.getOwner() instanceof Player)) {
+                machine = projectile.getOwner();
+            }
+            var decision = BlockDamagePolicy.query(new BlockDamagePolicy.Context(level, pos.immutable(), state, breaker,
+                    direct, source == null ? breaker : source.owner(), machine));
+            if (decision == BlockDamagePolicy.Decision.DENY) return false;
+            if (decision == BlockDamagePolicy.Decision.ALLOW) return true;
+        }
+        return switch (mode) {
             case EVERYWHERE -> true;
             case NEVER -> false;
             case RESPECT_PROTECTION -> breaker != null
@@ -70,14 +88,17 @@ public final class ProtectedBlockAccess {
         if (policy.get() == Policy.EVERYWHERE) {
             return level.setBlockAndUpdate(pos, placed);
         }
-        return AxiomataPlatform.placeProtectedBlock(level, pos, placed, breaker);
+        return breaker != null && AxiomataPlatform.placeProtectedBlock(level, pos, placed, breaker);
     }
 
     public boolean breakBlock(ServerLevel level, BlockPos pos, @Nullable Player breaker) {
+        return breakBlock(level, pos, breaker, null, null);
+    }
+
+    boolean breakBlock(ServerLevel level, BlockPos pos, @Nullable Player breaker,
+                       @Nullable ImpactSource source, @Nullable Entity machine) {
         BlockState state = level.getBlockState(pos);
-        if (state.isAir() || !mayDamage(level, pos, state, breaker)) {
-            return false;
-        }
+        if (state.isAir() || !mayDamage(level, pos, state, breaker, source, machine)) return false;
         if (breaker == null) {
             return level.destroyBlock(pos, false);
         }

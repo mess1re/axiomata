@@ -1,5 +1,6 @@
 package me.mss1r.axiomata.blueprint.menu;
 
+import me.mss1r.axiomata.blueprint.config.BlueprintServerConfig;
 import me.mss1r.axiomata.blueprint.blockentity.DrawingTableBlockEntity;
 import me.mss1r.axiomata.blueprint.tracing.TracingRules;
 import me.mss1r.axiomata.blueprint.tracing.TracingSession;
@@ -196,6 +197,7 @@ public class DrawingTableMenu extends AbstractContainerMenu {
             return ItemStack.EMPTY;
         }
 
+        if (BlueprintServerConfig.disabled(table.blueprintId())) return ItemStack.EMPTY;
         ItemStack out = BlueprintItem.create(recipe, table.blueprintId());
         if (out.isEmpty()) {
             return ItemStack.EMPTY;

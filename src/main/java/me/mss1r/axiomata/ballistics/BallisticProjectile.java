@@ -546,17 +546,11 @@ public abstract class BallisticProjectile extends ThrowableItemProjectile {
 
     @Nullable
     private Player breaker() {
-        Entity owner = getOwner();
-        if (owner != null) {
-            UUID current = responsibleUuid(owner);
-            if (current != null) {
-                responsiblePlayerId = current;
-            }
-            return responsiblePlayer(owner);
+        // A change of crew while the shot is in the air must not change whose claims it can damage.
+        if (responsiblePlayerId != null && level() instanceof ServerLevel serverLevel) {
+            return resolvePlayer(serverLevel, responsiblePlayerId);
         }
-        return level() instanceof ServerLevel serverLevel
-                ? resolvePlayer(serverLevel, responsiblePlayerId)
-                : null;
+        return responsiblePlayer(getOwner());
     }
 
     private void damageStructure(EntityHitResult hit) {

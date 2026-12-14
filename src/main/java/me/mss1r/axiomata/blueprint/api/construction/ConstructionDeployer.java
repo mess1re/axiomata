@@ -1,5 +1,6 @@
 package me.mss1r.axiomata.blueprint.api.construction;
 
+import me.mss1r.axiomata.blueprint.config.BlueprintServerConfig;
 import com.mojang.logging.LogUtils;
 import me.mss1r.axiomata.blueprint.internal.construction.ConstructionPlacementHelper;
 import me.mss1r.axiomata.blueprint.api.definition.BlueprintDefinition;
@@ -42,6 +43,7 @@ public final class ConstructionDeployer {
     @Nullable
     public static Entity deploy(ServerLevel level, String blueprintId, ItemStack blueprint, ItemStack result,
                                 ConstructionTarget target, float yaw, @Nullable LivingEntity worker) {
+        if (BlueprintServerConfig.disabled(blueprintId)) return null;
         BlueprintDefinition recipe = BlueprintDefinitions.get(blueprintId);
         if (recipe == null) {
             return null;

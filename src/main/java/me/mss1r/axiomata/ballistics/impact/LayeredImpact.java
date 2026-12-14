@@ -40,6 +40,12 @@ public final class LayeredImpact {
 
     public record Result(double projectileVelocityMps, double targetVelocityMps, double workJ,
                          double impulseNs, boolean passedThrough, List<LayerResult> layers) {
+        public boolean embedded(Shot shot) {
+            if (passedThrough || layers.isEmpty()) return false;
+            // A glancing surface contact should not leave a projectile hanging in mid-air.
+            return layers.get(layers.size() - 1).passage().distanceM() >= Math.sqrt(shot.areaM2() / Math.PI);
+        }
+
         public Result {
             layers = List.copyOf(layers);
         }

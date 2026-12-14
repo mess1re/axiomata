@@ -20,7 +20,7 @@ public final class BackedImpact {
 
     public record Result(double projectileVelocityMps, double facingVelocityMps, double bodyVelocityMps,
                          double facingWorkJ, double bodyWorkJ, boolean passedThrough,
-                         double retainedProjectileMassKg) {}
+                         double retainedProjectileMassKg, boolean embedded) {}
 
     public static Result resolve(LayeredImpact.Shot shot, double entryVelocityMps, Facing facing,
                                  double bodyMassKg, double bodyVelocityMps, LayeredImpact.Layer body) {
@@ -31,7 +31,7 @@ public final class BackedImpact {
             var load = LayeredImpact.resolve(new LayeredImpact.Shot(coupledMass, facing.areaM2()),
                     front.targetVelocityMps(), bodyMassKg, bodyVelocityMps, List.of(body));
             return new Result(load.projectileVelocityMps(), load.projectileVelocityMps(), load.targetVelocityMps(),
-                    front.workJ(), load.workJ(), false, coupledMass);
+                    front.workJ(), load.workJ(), false, coupledMass, front.embedded(shot));
         }
         var penetration = LayeredImpact.resolve(shot, front.projectileVelocityMps(), bodyMassKg,
                 bodyVelocityMps, List.of(body));
@@ -40,6 +40,6 @@ public final class BackedImpact {
                 front.targetVelocityMps(), backingMass, penetration.targetVelocityMps(), List.of(body));
         return new Result(penetration.passedThrough() ? penetration.projectileVelocityMps() : load.targetVelocityMps(),
                 load.projectileVelocityMps(), load.targetVelocityMps(),
-                front.workJ(), penetration.workJ() + load.workJ(), penetration.passedThrough(), shot.massKg());
+                front.workJ(), penetration.workJ() + load.workJ(), penetration.passedThrough(), shot.massKg(), penetration.embedded(shot));
     }
 }

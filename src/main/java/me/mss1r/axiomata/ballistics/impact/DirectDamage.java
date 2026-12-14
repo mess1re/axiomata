@@ -12,4 +12,8 @@ public record DirectDamage(double damageHp, double referenceSpeedMps) {
         double ratio = speedMps / referenceSpeedMps;
         return damageHp * ratio * ratio;
     }
+
+    public static float afterArmor(float incoming, float remaining, double piercing) {
+        return remaining + (float) piercing * Math.max(0, incoming - remaining);
+    }
 }

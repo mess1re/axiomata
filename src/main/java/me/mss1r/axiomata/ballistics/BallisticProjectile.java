@@ -573,16 +573,12 @@ public abstract class BallisticProjectile extends ThrowableItemProjectile {
         structure.hurtAtContact(source, damage, hit.getLocation());
     }
 
-    protected boolean damageTarget(Entity target, float damage) {
-        return damageTargetFrom(target, damage, impactAttacker());
+    public record EntityImpact(ProjectilePhysics.Hit physics, boolean damageApplied,
+                               boolean shieldStopped, boolean shieldEmbedded) {
+        public EntityImpact(ProjectilePhysics.Hit physics, boolean damageApplied) {
+            this(physics, damageApplied, false, false);
+        }
     }
-
-    protected boolean damageTargetFrom(Entity target, float damage, @Nullable Entity attacker) {
-        return target.hurt(ProjectileCombat.source(level(), net.minecraft.resources.ResourceKey.create(
-                net.minecraft.core.registries.Registries.DAMAGE_TYPE, getPhysicsProfile().directHit().damageType()), this, attacker), damage);
-    }
-
-    public record EntityImpact(ProjectilePhysics.Hit physics, boolean damageApplied) {}
 
     @Nullable
     protected EntityImpact impactTarget(Entity target, Vec3 at) {
@@ -592,23 +588,34 @@ public abstract class BallisticProjectile extends ThrowableItemProjectile {
         var profile = getPhysicsProfile();
         Vec3 previousMotion = living.getDeltaMovement();
         var shot = me.mss1r.axiomata.ballistics.impact.LayeredImpact.Shot.circular(profile.mass(), profile.diameterOf(this));
-        var result = ProjectilePhysics.resolve(shot, getDeltaMovement().scale(TICKS_PER_SECOND), at, living, target);
+        Vec3 velocity = getDeltaMovement().scale(TICKS_PER_SECOND);
         double reference = getReferenceSpeed();
         if (!(reference > 0)) reference = getDeltaMovement().length() * TICKS_PER_SECOND;
         if (!(reference > 0)) return null;
         float damage = (float) new me.mss1r.axiomata.ballistics.impact.DirectDamage(
                 profile.directHit().damage().orElse(baseDamage), reference).atSpeed(getDeltaMovement().length() * TICKS_PER_SECOND);
-        if (!(living instanceof StructuralImpactTarget))
-            damage = ProjectilePhysics.damageWithArmorPiercing(profile.directHit().armorPiercing(), damage, living);
-        ProjectileCombat.breakBlockingShield(living);
-        boolean applied = damage > 0 && damageTarget(target, damage);
+        var original = ProjectileCombat.source(level(), net.minecraft.resources.ResourceKey.create(
+                net.minecraft.core.registries.Registries.DAMAGE_TYPE, profile.directHit().damageType()), this, impactAttacker());
+        var source = new DirectImpactSource(original, living, shot, velocity, profile.directHit());
+        // Resolve against the equipment and motion at contact, before hurt can break armor or add knockback.
+        var body = ProjectilePhysics.prepare(velocity.normalize(), at, living, target);
+        boolean applied = damage > 0 && target.hurt(source, damage);
+        var shield = source.contact();
+        // A pack can set HP damage to zero and still rely on the collision for knockback.
+        if (damage > 0 && !applied && shield == null) return null;
+        source.finishBlock();
+
+        boolean stopped = shield != null && shield.exitSpeed() == 0;
+        var direction = velocity.normalize();
+        var result = body.resolve(shot, shield == null ? velocity.length() : shield.exitSpeed());
         if (living.isAlive()) {
             living.setDeltaMovement(previousMotion);
-            ImpactReactions.apply(new ImpactReactions.Impact(serverLevel, living, at,
-                    result.targetVelocityMps().subtract(previousMotion.scale(TICKS_PER_SECOND)),
+            Vec3 change = result.targetVelocityMps().subtract(previousMotion.scale(TICKS_PER_SECOND));
+            if (shield != null) change = change.add(direction.scale(shield.impulse() / body.mass()));
+            ImpactReactions.apply(new ImpactReactions.Impact(serverLevel, living, at, change,
                     ImpactReactions.Kind.DIRECT, ImpactSource.of(this)));
         }
-        return new EntityImpact(result, applied);
+        return new EntityImpact(result, applied, stopped, stopped && shield.embedded());
     }
 
     protected void continueThrough(ProjectilePhysics.Hit impact) {

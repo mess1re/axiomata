@@ -40,13 +40,19 @@ public record ProjectilePhysicsProfile(
     }
 
     /** Literal HP override for this ammunition; an absent value uses the firing engine's calibration. */
-    public record DirectHit(Optional<Double> damage, double armorPiercing, ResourceLocation damageType, Optional<Double> referenceSpeed) {
+    public record DirectHit(Optional<Double> damage, double armorPiercing, ResourceLocation damageType, Optional<Double> referenceSpeed,
+                            boolean disablesShield) {
+        public DirectHit(Optional<Double> damage, double armorPiercing, ResourceLocation damageType, Optional<Double> referenceSpeed) {
+            this(damage, armorPiercing, damageType, referenceSpeed, false);
+        }
+
         public static final DirectHit DEFAULT = new DirectHit(Optional.empty(), 0, ResourceIds.id("minecraft", "thrown"), Optional.empty());
         public static final Codec<DirectHit> CODEC = RecordCodecBuilder.create(instance -> instance.group(
                 Codec.DOUBLE.optionalFieldOf("damage").forGetter(DirectHit::damage),
                 Codec.DOUBLE.optionalFieldOf("armorPiercing", 0.0).forGetter(DirectHit::armorPiercing),
                 ResourceLocation.CODEC.optionalFieldOf("damageType", ResourceIds.id("minecraft", "thrown")).forGetter(DirectHit::damageType),
-                Codec.DOUBLE.optionalFieldOf("referenceSpeed").forGetter(DirectHit::referenceSpeed)
+                Codec.DOUBLE.optionalFieldOf("referenceSpeed").forGetter(DirectHit::referenceSpeed),
+                Codec.BOOL.optionalFieldOf("disablesShield", false).forGetter(DirectHit::disablesShield)
         ).apply(instance, DirectHit::new));
     }
 

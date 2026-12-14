@@ -64,6 +64,11 @@ public final class FabricRuntimeTests implements ModInitializer, FabricGameTest 
         PlayerBlockBreakEvents.BEFORE.register((level, player, pos, state, blockEntity) -> !CANCEL_BREAK.contains(pos));
     }
 
+    @GameTest(template = EMPTY_STRUCTURE)
+    public void shieldPassage(GameTestHelper helper) {
+        me.mss1r.axiomata.ballistics.ShieldScenario.check(helper);
+    }
+
     private static ServerPlayer player(GameTestHelper helper) {
         return (ServerPlayer) AxiomataPlatform.fakePlayer(helper.getLevel(), new GameProfile(UUID.randomUUID(), "AxiomataTest"));
     }

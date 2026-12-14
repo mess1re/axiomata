@@ -27,10 +27,8 @@ public final class ProjectileBlastResolver {
             double distance = Math.sqrt(target.getBoundingBox().distanceToSqr(center));
             if (distance > radius) continue;
             float raw = (float) (damage * Math.pow(1 - distance / radius, .75) * Explosion.getSeenPercent(center, target));
-            float applied = target instanceof StructuralImpactTarget ? raw
-                    : ProjectilePhysics.damageWithArmorPiercing(physics.directHit().armorPiercing(), raw, target);
-            if (applied > .5 && target.hurt(ProjectileCombat.source(level, ProjectileCombat.PHYSICAL_BLAST,
-                    source.direct(), source.owner()), applied)) reached.add(target);
+            if (raw > .5 && target.hurt(ProjectileCombat.source(level, ProjectileCombat.PHYSICAL_BLAST,
+                    source.direct(), source.owner()), raw)) reached.add(target);
         }
         return reached;
     }

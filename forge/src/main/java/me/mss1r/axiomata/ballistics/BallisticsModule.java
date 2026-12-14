@@ -11,5 +11,11 @@ public final class BallisticsModule {
     public static void initialize(IEventBus modBus, IEventBus gameBus) {
         BallisticsCommon.initialize();
         me.mss1r.axiomata.forge.AxiomataEvents.registerBallistics(modBus, gameBus);
+        gameBus.addListener(net.minecraftforge.eventbus.api.EventPriority.LOWEST, BallisticsModule::shieldBlock);
+    }
+
+    private static void shieldBlock(net.minecraftforge.event.entity.living.ShieldBlockEvent event) {
+        if (event.isCanceled() || !(event.getDamageSource() instanceof DirectImpactSource hit)) return;
+        event.setBlockedDamage(hit.blockedAmount(event.getEntity(), event.getBlockedDamage()));
     }
 }

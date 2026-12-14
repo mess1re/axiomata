@@ -11,5 +11,14 @@ public final class BallisticsModule {
     public static void initialize(IEventBus modBus, IEventBus gameBus) {
         BallisticsCommon.initialize();
         me.mss1r.axiomata.neoforge.AxiomataEvents.registerBallistics(modBus, gameBus);
+        gameBus.addListener(net.neoforged.bus.api.EventPriority.LOWEST, BallisticsModule::shieldBlock);
+    }
+
+    private static void shieldBlock(net.neoforged.neoforge.event.entity.living.LivingShieldBlockEvent event) {
+        if (event.isCanceled() || !(event.getDamageSource() instanceof DirectImpactSource hit)) return;
+        if (!event.getBlocked()) return;
+        float wear = event.shieldDamage();
+        event.setBlockedDamage(hit.blockedAmount(event.getEntity(), event.getBlockedDamage()));
+        event.setShieldDamage(wear);
     }
 }

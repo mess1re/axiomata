@@ -9,7 +9,6 @@ import net.minecraft.world.damagesource.DamageType;
 import net.minecraft.world.level.Level;
 
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.entity.LivingEntity;
 import org.jetbrains.annotations.Nullable;
 public final class ProjectileCombat {
@@ -40,25 +39,5 @@ public final class ProjectileCombat {
 
     public static int targetId(Entity target) {
         return logicalTarget(target).getId();
-    }
-
-    public static void breakBlockingShield(LivingEntity target) {
-        if (!target.isBlocking()) {
-            return;
-        }
-
-        ItemStack activeItem = target.getUseItem();
-        if (!AxiomataPlatform.blocksWithShield(activeItem)) {
-            return;
-        }
-
-        //? if >=1.21 {
-        target.onEquippedItemBroken(activeItem.getItem(), LivingEntity.getSlotForHand(target.getUsedItemHand()));
-        //?}
-        activeItem.shrink(1);
-        //? if <1.21 {
-        /*target.broadcastBreakEvent(target.getUsedItemHand());
-        *///?}
-        target.stopUsingItem();
     }
 }

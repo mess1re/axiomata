@@ -7,10 +7,6 @@ import me.mss1r.axiomata.ballistics.profile.ImpactMaterialProfile;
 import me.mss1r.axiomata.ballistics.profile.ImpactProfiles;
 import me.mss1r.axiomata.collision.CollidableStructure;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.util.Mth;
-import net.minecraft.world.damagesource.CombatRules;
-import net.minecraft.world.entity.ai.attributes.AttributeInstance;
-import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
@@ -25,16 +21,21 @@ import java.util.List;
 public final class ProjectilePhysics {
     private ProjectilePhysics() {}
     public record Hit(double exitSpeedMps, boolean passedThrough, double workJ,
-                      Vec3 targetVelocityMps, Vec3 exitPosition) {}
+                      Vec3 targetVelocityMps, Vec3 exitPosition, boolean embedded) {
+        public Hit(double speed, boolean passed, double work, Vec3 motion, Vec3 exit) {
+            this(speed, passed, work, motion, exit, false);
+        }
+    }
 
     public static Hit resolve(LayeredImpact.Shot shot, Vec3 velocityMps, Vec3 contact, LivingEntity target) {
         return resolve(shot, velocityMps, contact, target, target);
     }
 
     public static Hit resolve(LayeredImpact.Shot shot, Vec3 velocityMps, Vec3 contact, LivingEntity target, Entity struckGeometry) {
-        double speed = velocityMps.length();
-        if (!(speed > 0)) return new Hit(0, false, 0, target.getDeltaMovement().scale(20), contact);
-        Vec3 direction = velocityMps.scale(1 / speed);
+        return prepare(velocityMps.normalize(), contact, target, struckGeometry).resolve(shot, velocityMps.length());
+    }
+
+    static Contact prepare(Vec3 direction, Vec3 contact, LivingEntity target, Entity struckGeometry) {
         var rules = ImpactProfiles.rules();
         double boxVolume = target.getBbWidth() * target.getBbWidth() * target.getBbHeight();
         StructuralImpactTarget structure = target instanceof StructuralImpactTarget value ? value : null;
@@ -44,30 +45,40 @@ public final class ProjectilePhysics {
         mass = Math.max(1e-6, mass);
         List<Span> spans = spans(struckGeometry, contact, direction);
         double length = spans.stream().mapToDouble(span -> span.end() - span.start()).sum();
-        if (!(length > 0)) return new Hit(speed, true, 0, target.getDeltaMovement().scale(20), contact);
         Vec3 initialTargetVelocity = target.getDeltaMovement().scale(20);
-        double targetSpeed = initialTargetVelocity.dot(direction);
-        var body = new LayeredImpact.Layer(length, material.resistance());
-        double bodyWork, kept, bodySpeed;
-        boolean passed;
-        ArmorImpactProfile armor = structure == null ? armorAt(target, contact) : null;
-        if (armor != null) {
-            Vec3 normal = entryNormal(target.getBoundingBox(), contact);
-            var result = BackedImpact.resolve(shot, speed, armor.facing(Math.abs(direction.dot(normal))), mass, targetSpeed, body);
-            bodyWork = result.bodyWorkJ();
-            kept = result.projectileVelocityMps();
-            bodySpeed = result.bodyVelocityMps();
-            passed = result.passedThrough();
-        } else {
-            var result = LayeredImpact.resolve(shot, speed, mass, targetSpeed, List.of(body));
-            bodyWork = result.workJ();
-            kept = result.projectileVelocityMps();
-            bodySpeed = result.targetVelocityMps();
-            passed = result.passedThrough();
+        var armor = structure == null ? armorAt(target, contact) : null;
+        var facing = armor == null ? null : armor.facing(Math.abs(direction.dot(entryNormal(target.getBoundingBox(), contact))));
+        Vec3 exit = spans.isEmpty() ? contact : contact.add(direction.scale(spans.get(spans.size() - 1).end() + 1e-4));
+        return new Contact(direction, initialTargetVelocity, mass, length, material, facing, contact, exit);
+    }
+
+    record Contact(Vec3 direction, Vec3 initialTargetVelocity, double mass, double length,
+                   ImpactMaterialProfile material, BackedImpact.Facing armor, Vec3 contact, Vec3 exit) {
+        Hit resolve(LayeredImpact.Shot shot, double speed) {
+            if (!(speed > 0)) return new Hit(0, false, 0, initialTargetVelocity, contact);
+            if (!(length > 0)) return new Hit(speed, true, 0, initialTargetVelocity, contact);
+            double targetSpeed = initialTargetVelocity.dot(direction);
+            var body = new LayeredImpact.Layer(length, material.resistance());
+            double bodyWork, kept, bodySpeed;
+            boolean passed, embedded;
+            if (armor != null) {
+                var result = BackedImpact.resolve(shot, speed, armor, mass, targetSpeed, body);
+                embedded = result.embedded();
+                bodyWork = result.bodyWorkJ();
+                kept = result.projectileVelocityMps();
+                bodySpeed = result.bodyVelocityMps();
+                passed = result.passedThrough();
+            } else {
+                var result = LayeredImpact.resolve(shot, speed, mass, targetSpeed, List.of(body));
+                embedded = result.embedded(shot);
+                bodyWork = result.workJ();
+                kept = result.projectileVelocityMps();
+                bodySpeed = result.targetVelocityMps();
+                passed = result.passedThrough();
+            }
+            return new Hit(Math.max(0, kept), passed, bodyWork,
+                    initialTargetVelocity.add(direction.scale(bodySpeed - targetSpeed)), exit, embedded);
         }
-        double end = spans.get(spans.size() - 1).end();
-        return new Hit(Math.max(0, kept), passed, bodyWork,
-                initialTargetVelocity.add(direction.scale(bodySpeed - targetSpeed)), contact.add(direction.scale(end + 1e-4)));
     }
 
     public static double secondaryDamageForWork(LivingEntity target, Vec3 at, double workJ) {
@@ -146,51 +157,4 @@ public final class ProjectilePhysics {
             case 3 -> new Vec3(0, 1, 0); case 4 -> new Vec3(0, 0, -1); default -> new Vec3(0, 0, 1);
         };
     }
-    public static float damageWithArmorPiercing(double armorPiercing, float rawDamage,
-                                                 LivingEntity target) {
-        float damage = Math.max(0.0F, rawDamage);
-        float piercing = Mth.clamp((float) armorPiercing, 0.0F, 1.0F);
-        float armor = target.getArmorValue();
-        float toughness = (float) armorToughness(target);
-        if (damage <= 0.0F || piercing <= 0.0F || armor <= 0.0F) {
-            return damage;
-        }
-
-        float absorbedDamage = armorAdjustedDamage(target, damage, armor, toughness);
-        float desiredDamage = Mth.lerp(piercing, absorbedDamage, damage);
-        if (desiredDamage <= absorbedDamage + 1.0E-4F) {
-            return damage;
-        }
-
-        float low = damage;
-        float high = Math.max(damage + 1.0F, damage * 2.0F);
-        while (armorAdjustedDamage(target, high, armor, toughness) < desiredDamage && high < 1_000_000.0F) {
-            high *= 2.0F;
-        }
-        for (int iteration = 0; iteration < 18; iteration++) {
-            float middle = (low + high) * 0.5F;
-            if (armorAdjustedDamage(target, middle, armor, toughness) < desiredDamage) {
-                low = middle;
-            } else {
-                high = middle;
-            }
-        }
-        return high;
-    }
-
-    private static float armorAdjustedDamage(LivingEntity target, float damage, float armor, float toughness) {
-        //? if <1.21 {
-        /*return CombatRules.getDamageAfterAbsorb(damage, armor, toughness);
-        *///?} else {
-        return CombatRules.getDamageAfterAbsorb(
-                target, damage, target.damageSources().generic(), armor, toughness);
-        //?}
-    }
-
-
-    private static double armorToughness(LivingEntity target) {
-        AttributeInstance toughness = target.getAttribute(Attributes.ARMOR_TOUGHNESS);
-        return toughness == null ? 0.0 : toughness.getValue();
-    }
-
 }

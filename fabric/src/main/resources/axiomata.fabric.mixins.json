@@ -5,6 +5,7 @@
   "compatibilityLevel": "${java_compatibility}",
   "mixins": [
     "ServerStructureReachMixin",
+    "ShieldImpactMixin",
     "EntityDataMixin",
     "ProjectileOpeningsMixin"
   ],

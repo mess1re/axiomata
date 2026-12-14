@@ -1,5 +1,6 @@
 package me.mss1r.axiomata.ballistics;
 
+import net.minecraft.world.level.ClipContext;
 import me.mss1r.axiomata.ballistics.profile.ProjectilePhysicsProfile;
 import me.mss1r.axiomata.data.profile.ProfileCatalog;
 import me.mss1r.axiomata.collision.CollidableStructure;
@@ -57,6 +58,11 @@ public abstract class BallisticProjectile extends ThrowableItemProjectile {
 
     private boolean applyingPredictedPhysics;
     private boolean hitEntityThisTick;
+    private static final int MAX_CONTACTS_PER_TICK = 8;
+    private boolean redirected;
+    private boolean vanillaMove;
+    private double timeLeft;
+    private Vec3 outgoing;
     private final Set<Integer> hitTargets = new HashSet<>();
     protected boolean inGround;
     protected int shakeTime;
@@ -210,6 +216,9 @@ public abstract class BallisticProjectile extends ThrowableItemProjectile {
         Vec3 previousPos = position();
         Vec3 previousMovement = getDeltaMovement();
         hitEntityThisTick = false;
+        redirected = false;
+        outgoing = null;
+        timeLeft = 1.0;
 
         if (this.level().isClientSide && !shouldPredictMotionOnClient()) {
             this.xo = getX();
@@ -222,17 +231,75 @@ public abstract class BallisticProjectile extends ThrowableItemProjectile {
 
         applyingPredictedPhysics = true;
         try {
+            vanillaMove = true;
             super.tick();
+            vanillaMove = false;
+            if (redirected && !isRemoved() && level() instanceof ServerLevel server) {
+                finishRedirectedMove(server);
+            }
             if (!this.inGround && !this.isRemoved()) {
                 flyThroughAir();
             }
         } finally {
+            vanillaMove = false;
             applyingPredictedPhysics = false;
         }
 
         if (!this.inGround && !this.isRemoved() && this.level() instanceof ServerLevel serverLevel) {
-            sweepMissedEntityHit(serverLevel, previousPos, position(), previousMovement);
+            // The straight chord would hit things the two legs went around.
+            if (!redirected) sweepMissedEntityHit(serverLevel, previousPos, position(), previousMovement);
         }
+    }
+
+    protected final boolean redirectedThisTick() { return redirected; }
+
+    /** Called from a block hit. Synthetic fallback hits have no reliable face. */
+    protected final boolean redirectAt(BlockHitResult hit, Vec3 velocity) {
+        if ((!vanillaMove && !redirected) || hit.isInside() || velocity.lengthSqr() < 1E-8) return false;
+        Vec3 normal = Vec3.atLowerCornerOf(hit.getDirection().getNormal());
+        if (velocity.dot(normal) <= 0 || getDeltaMovement().dot(normal) >= 0) return false;
+        if (vanillaMove) {
+            timeLeft = Math.max(0, 1 - position().distanceTo(hit.getLocation()) / getDeltaMovement().length());
+        }
+        redirected = true;
+        outgoing = velocity;
+        setPos(hit.getLocation().add(normal.scale(1E-4)));
+        // Vanilla still adds the current motion after onHit returns. We've already reached the face.
+        setDeltaMovement(Vec3.ZERO);
+        return true;
+    }
+
+    private void finishRedirectedMove(ServerLevel level) {
+        for (int contacts = 1; contacts < MAX_CONTACTS_PER_TICK && timeLeft > 1E-6; contacts++) {
+            Vec3 motion = outgoing;
+            outgoing = null;
+            setDeltaMovement(motion);
+            Vec3 start = position();
+            Vec3 end = start.add(motion.scale(timeLeft));
+            var block = level.clip(new ClipContext(start, end, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, this));
+            Vec3 limit = block.getLocation();
+            var entity = start.distanceToSqr(limit) < 1E-12 ? null : ProjectileSweep.findFirstEntityHit(
+                    level, this, start, limit, limit.subtract(start), this::canHitEntity, getSupplementalEntitySweepPadding());
+            if (entity == null && block.getType() == HitResult.Type.MISS) {
+                setPos(end);
+                break;
+            }
+            HitResult hit = entity == null ? block : entity;
+            timeLeft = Math.max(0, timeLeft - start.distanceTo(hit.getLocation()) / motion.length());
+            setPos(hit.getLocation());
+            onHit(hit);
+            if (isRemoved() || inGround) return;
+            if (outgoing == null) break;
+        }
+        // The budget only limits work in this tick. Keep the last bounce for the next one.
+        Vec3 motion = outgoing != null ? outgoing : getDeltaMovement();
+        outgoing = null;
+        setDeltaMovement(motion.scale(isInWater() ? 0.8 : VANILLA_AIR_RETENTION));
+        markMotionDirty();
+    }
+
+    protected final double remainingMoveDistance() {
+        return timeLeft * getDeltaMovement().length();
     }
 
     protected boolean shouldPredictMotionOnClient() {

@@ -1,6 +1,5 @@
 package me.mss1r.axiomata.ballistics.damage;
 
-import dev.architectury.networking.NetworkManager;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -15,7 +14,6 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.saveddata.SavedData;
 import net.minecraft.world.level.storage.DimensionDataStorage;
-import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.BeforeAll;
 import static org.junit.jupiter.api.Assertions.*;
@@ -34,13 +32,18 @@ class StructuralCrackVisibilityTest {
         when(level.getBlockState(any(BlockPos.class))).thenReturn(Blocks.STONE.defaultBlockState());
         when(level.isLoaded(any(BlockPos.class))).thenReturn(true);
         var saved = new HashMap<String, SavedData>();
+        //? if <1.21 {
+        /*when(storage.computeIfAbsent(any(), any(), anyString())).thenAnswer(call ->
+                saved.computeIfAbsent(call.getArgument(2), key -> call.<java.util.function.Supplier<SavedData>>getArgument(1).get()));
+        *///?} else {
         when(storage.computeIfAbsent(any(SavedData.Factory.class), anyString())).thenAnswer(call ->
                 saved.computeIfAbsent(call.getArgument(1), key -> ((SavedData.Factory<?>) call.getArgument(0)).constructor().get()));
+        //?}
         var enabled = new AtomicBoolean(false);
         var sent = new ArrayList<BlockCrackS2CPacket>();
-        try (var config = mockStatic(BallisticsServerConfig.class); var network = mockStatic(NetworkManager.class)) {
+        try (var config = mockStatic(BallisticsServerConfig.class); var network = mockStatic(BlockCrackS2CPacket.class)) {
             config.when(BallisticsServerConfig::showBlockDamage).thenAnswer(call -> enabled.get());
-            network.when(() -> NetworkManager.sendToPlayer(eq(player), any(CustomPacketPayload.class))).thenAnswer(call -> {
+            network.when(() -> BlockCrackS2CPacket.send(eq(player), any(BlockCrackS2CPacket.class))).thenAnswer(call -> {
                 sent.add((BlockCrackS2CPacket) call.getArgument(1)); return null;
             });
             var pos = BlockPos.ZERO;

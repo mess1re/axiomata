@@ -1,5 +1,6 @@
 package me.mss1r.axiomata.blueprint;
 
+import me.mss1r.axiomata.blueprint.config.BlueprintServerConfig;
 import dev.architectury.networking.NetworkManager;
 import me.mss1r.axiomata.ResourceIds;
 import me.mss1r.axiomata.blueprint.api.BlueprintTags;
@@ -66,7 +67,23 @@ class BlueprintItemUseTest {
         return blueprint;
     }
 
-    private void use() { C2SUseBlueprintPacket.handle(new C2SUseBlueprintPacket(ID), context); }
+    private void use() { use(false); }
+
+    private void use(boolean disabled) {
+        try (var config = mockStatic(BlueprintServerConfig.class)) {
+            config.when(() -> BlueprintServerConfig.disabled(ID)).thenReturn(disabled);
+            C2SUseBlueprintPacket.handle(new C2SUseBlueprintPacket(ID), context);
+        }
+    }
+
+    @Test void disabledBlueprintKeepsThePaperAndMaterials() {
+        ItemStack blueprint = open(InteractionHand.MAIN_HAND);
+        inventory.items.set(1, new ItemStack(Items.IRON_INGOT, 3));
+        use(true);
+        assertEquals(1, blueprint.getCount());
+        assertEquals(3, inventory.countItem(Items.IRON_INGOT));
+        assertEquals(0, inventory.countItem(Items.STICK));
+    }
 
     @Test void itemBlueprintWorksInEitherHandWithoutHammerAndIsConsumedOnce() {
         for (InteractionHand hand : InteractionHand.values()) {

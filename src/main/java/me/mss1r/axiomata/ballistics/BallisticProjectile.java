@@ -1,5 +1,6 @@
 package me.mss1r.axiomata.ballistics;
 
+import me.mss1r.axiomata.ballistics.profile.EntityMaterials;
 import me.mss1r.axiomata.collision.StructureCollisionResolver;
 import me.mss1r.axiomata.ballistics.profile.ImpactMaterialProfile;
 import net.minecraft.world.level.ClipContext;
@@ -643,17 +644,29 @@ public abstract class BallisticProjectile extends ThrowableItemProjectile {
 
     private boolean deflectStructure(EntityHitResult hit) {
         Entity target = hit.getEntity();
-        if (!(target instanceof CollidableStructure structure) || !canDeflect() || level().isClientSide
-                || !mayHitTarget(target) || hasHitTarget(target)) return false;
-        var face = hit instanceof ProjectileSweep.PartHit part ? part.face
-                : StructureCollisionResolver.clipSurface(structure, segmentStart, segmentEnd,
-                getSupplementalEntitySweepPadding()).orElse(null);
-        if (face == null || face.normal().lengthSqr() < .99) return false;
+        if (!canDeflect() || level().isClientSide || !mayHitTarget(target) || hasHitTarget(target)) return false;
+        Vec3 point = hit.getLocation();
+        Vec3 normal;
         ImpactMaterialProfile material;
-        if (target instanceof StructuralImpactTarget living) material = living.impactMaterial(face.group(), face.point());
-        else if (target instanceof ProjectileContactTarget ship) material = ship.contactMaterial(face.group(), face.point());
-        else return false;
-        return deflectEntity(target, face.point(), face.normal(), material, deflection(material, face.normal()));
+        if (target instanceof CollidableStructure structure && !structure.collisionGroups().isEmpty()) {
+            var face = hit instanceof ProjectileSweep.PartHit part ? part.face
+                    : StructureCollisionResolver.clipSurface(structure, segmentStart, segmentEnd,
+                            getSupplementalEntitySweepPadding()).orElse(null);
+            if (face == null || face.normal().lengthSqr() < .99) return false;
+            material = EntityMaterials.resolve(target, face.group(), face.point());
+            point = face.point();
+            normal = face.normal();
+        } else {
+            material = EntityMaterials.assigned(target, "");
+            if (material == null) return false;
+            var box = target.getBoundingBox();
+            if (box.contains(segmentStart)) return false;
+            var intersection = box.clip(segmentStart, segmentEnd);
+            if (intersection.isEmpty()) return false;
+            point = intersection.get();
+            normal = ProjectilePhysics.entryNormal(box, point);
+        }
+        return material != null && deflectEntity(target, point, normal, material, deflection(material, normal));
     }
 
     private boolean deflectEntity(Entity target, Vec3 point, Vec3 normal, ImpactMaterialProfile material, Vec3 reflected) {
@@ -666,8 +679,10 @@ public abstract class BallisticProjectile extends ThrowableItemProjectile {
     }
 
     private void damageStructure(EntityHitResult hit) {
-        if (level().isClientSide || !(hit.getEntity() instanceof ProjectileContactTarget structure)
-                || hit.getEntity() instanceof LivingEntity || !mayHitTarget(hit.getEntity()) || hasHitTarget(hit.getEntity())) return;
+        Entity target = hit.getEntity();
+        if (level().isClientSide || livingTarget(target) != null || !mayHitTarget(target) || hasHitTarget(target)) return;
+        if (!(target instanceof ProjectileContactTarget) && !(target instanceof CollidableStructure)
+                && EntityMaterials.assigned(target, "") == null) return;
         double speed = getDeltaMovement().length() * TICKS_PER_SECOND;
         if (!(speed > 0)) return;
         var direct = getPhysicsProfile().directHit();
@@ -676,7 +691,8 @@ public abstract class BallisticProjectile extends ThrowableItemProjectile {
                 direct.damage().orElse(baseDamage), reference > 0 ? reference : speed).atSpeed(speed);
         var source = ProjectileCombat.source(level(), net.minecraft.resources.ResourceKey.create(
                 net.minecraft.core.registries.Registries.DAMAGE_TYPE, direct.damageType()), this, impactAttacker());
-        structure.hurtAtContact(source, damage, hit.getLocation());
+        if (target instanceof ProjectileContactTarget structure) structure.hurtAtContact(source, damage, hit.getLocation());
+        else target.hurt(source, damage);
     }
 
     public record EntityImpact(ProjectilePhysics.Hit physics, boolean damageApplied,

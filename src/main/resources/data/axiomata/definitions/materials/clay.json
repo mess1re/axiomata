@@ -1,0 +1,10 @@
+{
+  "density": 2000,
+  "strength": 5000000,
+  "drag": 1000,
+  "fractureEnergy": 10000,
+  "surfaceEnergy": 100,
+  "fragmentSize": 0.025,
+  "ejectionFraction": 0.15,
+  "ricochetSurface": "soft"
+}

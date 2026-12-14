@@ -1,14 +1,5 @@
 {
-  "material": {
-    "ricochetSurface": "metal",
-    "density": 7800,
-    "strength": 300000000,
-    "drag": 7800,
-    "fractureEnergy": 5000000,
-    "surfaceEnergy": 20000,
-    "fragmentSize": 0.025,
-    "ejectionFraction": 0.15
-  },
+  "material": "axiomata:iron_plate",
   "areaM2": 0.08,
   "thicknessM": 0.002
 }

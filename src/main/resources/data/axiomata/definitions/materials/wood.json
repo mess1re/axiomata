@@ -1,0 +1,10 @@
+{
+  "density": 650,
+  "strength": 40000000,
+  "drag": 650,
+  "fractureEnergy": 20000,
+  "surfaceEnergy": 1000,
+  "fragmentSize": 0.04,
+  "ejectionFraction": 0.2,
+  "ricochetSurface": "wood"
+}

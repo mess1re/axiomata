@@ -15,11 +15,11 @@ public record ImpactMaterialProfile(double density, double strength, double drag
         this(density, strength, drag, fractureEnergy, surfaceEnergy, fragmentSize, ejectionFraction, "auto");
     }
 
-    public static final ImpactMaterialProfile IRON = new ImpactMaterialProfile(7800, 300e6, 7800, 5e6, 20_000, 0.005, 0.15);
-    public static final ImpactMaterialProfile WOOD = new ImpactMaterialProfile(650, 40e6, 650, 20_000, 1000, 0.04, 0.2);
-    public static final ImpactMaterialProfile STONE = new ImpactMaterialProfile(2600, 16.7e6, 625, 50_000, 200, 0.05, 0.15);
-    public static final ImpactMaterialProfile CLAY = new ImpactMaterialProfile(2000, 5e6, 1000, 10_000, 100, 0.025, 0.15);
-    public static final ImpactMaterialProfile FLESH = new ImpactMaterialProfile(1000, 300_000, 1000, 300_000, 10_000, 0.05, 0);
+    public static final ImpactMaterialProfile IRON = new ImpactMaterialProfile(7800, 300e6, 7800, 5e6, 20_000, 0.005, 0.15, "metal");
+    public static final ImpactMaterialProfile WOOD = new ImpactMaterialProfile(650, 40e6, 650, 20_000, 1000, 0.04, 0.2, "wood");
+    public static final ImpactMaterialProfile STONE = new ImpactMaterialProfile(2600, 16.7e6, 625, 50_000, 200, 0.05, 0.15, "stone");
+    public static final ImpactMaterialProfile CLAY = new ImpactMaterialProfile(2000, 5e6, 1000, 10_000, 100, 0.025, 0.15, "soft");
+    public static final ImpactMaterialProfile FLESH = new ImpactMaterialProfile(1000, 300_000, 1000, 300_000, 10_000, 0.05, 0, "none");
     public static final Codec<ImpactMaterialProfile> CODEC = RecordCodecBuilder.create(instance -> instance.group(
             Codec.DOUBLE.fieldOf("density").forGetter(ImpactMaterialProfile::density),
             Codec.DOUBLE.fieldOf("strength").forGetter(ImpactMaterialProfile::strength),

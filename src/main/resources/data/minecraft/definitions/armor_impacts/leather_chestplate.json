@@ -1,14 +1,5 @@
 {
-  "material": {
-    "ricochetSurface": "none",
-    "density": 900,
-    "strength": 5000000,
-    "drag": 500,
-    "fractureEnergy": 100000,
-    "surfaceEnergy": 2000,
-    "fragmentSize": 0.03,
-    "ejectionFraction": 0.05
-  },
+  "material": "axiomata:leather",
   "areaM2": 0.25,
   "thicknessM": 0.008
 }

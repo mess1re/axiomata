@@ -1,0 +1,10 @@
+{
+  "density": 2600,
+  "strength": 16700000,
+  "drag": 625,
+  "fractureEnergy": 50000,
+  "surfaceEnergy": 200,
+  "fragmentSize": 0.05,
+  "ejectionFraction": 0.15,
+  "ricochetSurface": "stone"
+}

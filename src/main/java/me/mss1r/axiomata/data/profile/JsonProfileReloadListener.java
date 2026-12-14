@@ -51,8 +51,13 @@ public class JsonProfileReloadListener<T>
         this.formatValidator = formatValidator;
     }
 
+    protected java.util.function.Consumer<JsonElement> prepareReferences(ResourceManager resources) {
+        return json -> {};
+    }
+
     @Override
     protected PreparedProfiles<T> prepare(ResourceManager resourceManager, ProfilerFiller profiler) {
+        var resolve = prepareReferences(resourceManager);
         Map<ResourceLocation, T> profiles = new LinkedHashMap<>();
         List<String> errors = new ArrayList<>();
         List<ResourceLocation> missing = new ArrayList<>();
@@ -76,6 +81,7 @@ public class JsonProfileReloadListener<T>
                 String source = resourceId + " [" + resource.sourcePackId() + "]";
                 try (Reader reader = new InputStreamReader(resource.open(), StandardCharsets.UTF_8)) {
                     JsonElement json = JsonParser.parseReader(reader);
+                    resolve.accept(json);
                     Optional<String> formatError = formatValidator.apply(json);
                     if (formatError.isPresent()) {
                         errors.add(source + ": " + formatError.get());

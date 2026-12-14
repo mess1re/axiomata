@@ -1,5 +1,6 @@
 package me.mss1r.axiomata.ballistics;
 
+import me.mss1r.axiomata.ballistics.profile.EntityMaterials;
 import me.mss1r.axiomata.ballistics.impact.BackedImpact;
 import me.mss1r.axiomata.ballistics.impact.LayeredImpact;
 import me.mss1r.axiomata.ballistics.profile.ArmorImpactProfile;
@@ -42,11 +43,12 @@ public final class ProjectilePhysics {
         var rules = ImpactProfiles.rules();
         double boxVolume = target.getBbWidth() * target.getBbWidth() * target.getBbHeight();
         StructuralImpactTarget structure = target instanceof StructuralImpactTarget value ? value : null;
-        var material = structure == null ? rules.bodyMaterial() : structure.impactMaterial(contact);
+        List<Span> spans = spans(struckGeometry, contact, direction);
+        var material = EntityMaterials.resolve(target, spans.isEmpty() ? "" : spans.get(0).group(), contact);
+        if (material == null) material = rules.bodyMaterial();
         double mass = structure == null ? rules.bodyReferenceMassKg() * boxVolume / rules.bodyReferenceBoxVolumeM3()
                 : structure.impactMassKg(contact);
         mass = Math.max(1e-6, mass);
-        List<Span> spans = spans(struckGeometry, contact, direction);
         double length = spans.stream().mapToDouble(span -> span.end() - span.start()).sum();
         Vec3 initialTargetVelocity = target.getDeltaMovement().scale(20);
         var armor = structure == null ? armorAt(target, contact) : null;
@@ -110,7 +112,7 @@ public final class ProjectilePhysics {
                 defense * ImpactProfiles.rules().fallbackArmorThicknessPerPointM());
     }
 
-    private record Span(double start, double end) {}
+    private record Span(double start, double end, String group) {}
 
     /** Solid ray intervals are merged, so overlapping authored cubes do not spend resistance work twice. */
     private static List<Span> spans(Entity target, Vec3 contact, Vec3 direction) {
@@ -120,11 +122,11 @@ public final class ProjectilePhysics {
             Vec3 end = structure.collisionTransform().toLocal(contact.add(direction));
             for (var group : structure.collisionGroups()) for (var part : group.parts()) {
                 Vec3 local = group.toPart(part, origin);
-                Span span = interval(part.box(), local, group.toPart(part, end).subtract(local));
+                Span span = interval(part.box(), local, group.toPart(part, end).subtract(local), group.name());
                 if (span != null) spans.add(span);
             }
         } else {
-            Span span = interval(target.getBoundingBox(), contact, direction);
+            Span span = interval(target.getBoundingBox(), contact, direction, "");
             if (span != null) spans.add(span);
         }
         spans.sort(Comparator.comparingDouble(Span::start));
@@ -133,13 +135,13 @@ public final class ProjectilePhysics {
             if (merged.isEmpty() || span.start() > merged.get(merged.size() - 1).end()) merged.add(span);
             else {
                 Span previous = merged.remove(merged.size() - 1);
-                merged.add(new Span(previous.start(), Math.max(previous.end(), span.end())));
+                merged.add(new Span(previous.start(), Math.max(previous.end(), span.end()), previous.group()));
             }
         }
         return merged;
     }
 
-    private static Span interval(AABB box, Vec3 origin, Vec3 direction) {
+    private static Span interval(AABB box, Vec3 origin, Vec3 direction, String group) {
         double near = 0, far = Double.POSITIVE_INFINITY;
         double[] p = {origin.x, origin.y, origin.z}, d = {direction.x, direction.y, direction.z};
         double[] min = {box.minX, box.minY, box.minZ}, max = {box.maxX, box.maxY, box.maxZ};
@@ -151,10 +153,10 @@ public final class ProjectilePhysics {
                 far = Math.min(far, Math.max(a, b));
             }
         }
-        return far > near && Double.isFinite(far) ? new Span(near, far) : null;
+        return far > near && Double.isFinite(far) ? new Span(near, far, group) : null;
     }
 
-    private static Vec3 entryNormal(AABB box, Vec3 at) {
+    static Vec3 entryNormal(AABB box, Vec3 at) {
         double[] distances = {Math.abs(at.x - box.minX), Math.abs(at.x - box.maxX), Math.abs(at.y - box.minY),
                 Math.abs(at.y - box.maxY), Math.abs(at.z - box.minZ), Math.abs(at.z - box.maxZ)};
         int index = 0;

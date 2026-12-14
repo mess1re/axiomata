@@ -9,7 +9,12 @@ import java.util.Optional;
 
 /** SI material coefficients for the impact approximation; values are gameplay calibrations, not certified armor data. */
 public record ImpactMaterialProfile(double density, double strength, double drag, double fractureEnergy,
-                                    double surfaceEnergy, double fragmentSize, double ejectionFraction) {
+                                    double surfaceEnergy, double fragmentSize, double ejectionFraction, String ricochetSurface) {
+    public ImpactMaterialProfile(double density, double strength, double drag, double fractureEnergy,
+                                 double surfaceEnergy, double fragmentSize, double ejectionFraction) {
+        this(density, strength, drag, fractureEnergy, surfaceEnergy, fragmentSize, ejectionFraction, "auto");
+    }
+
     public static final ImpactMaterialProfile IRON = new ImpactMaterialProfile(7800, 300e6, 7800, 5e6, 20_000, 0.005, 0.15);
     public static final ImpactMaterialProfile WOOD = new ImpactMaterialProfile(650, 40e6, 650, 20_000, 1000, 0.04, 0.2);
     public static final ImpactMaterialProfile STONE = new ImpactMaterialProfile(2600, 16.7e6, 625, 50_000, 200, 0.05, 0.15);
@@ -22,7 +27,8 @@ public record ImpactMaterialProfile(double density, double strength, double drag
             Codec.DOUBLE.fieldOf("fractureEnergy").forGetter(ImpactMaterialProfile::fractureEnergy),
             Codec.DOUBLE.fieldOf("surfaceEnergy").forGetter(ImpactMaterialProfile::surfaceEnergy),
             Codec.DOUBLE.fieldOf("fragmentSize").forGetter(ImpactMaterialProfile::fragmentSize),
-            Codec.DOUBLE.fieldOf("ejectionFraction").forGetter(ImpactMaterialProfile::ejectionFraction)
+            Codec.DOUBLE.fieldOf("ejectionFraction").forGetter(ImpactMaterialProfile::ejectionFraction),
+            Codec.STRING.optionalFieldOf("ricochetSurface", "auto").forGetter(ImpactMaterialProfile::ricochetSurface)
     ).apply(instance, ImpactMaterialProfile::new));
 
     public Optional<String> validationError() {
@@ -30,6 +36,10 @@ public record ImpactMaterialProfile(double density, double strength, double drag
             if (!(value > 0) || !Double.isFinite(value)) return Optional.of("material coefficients must be finite and positive");
         }
         if (!(ejectionFraction >= 0 && ejectionFraction <= 1)) return Optional.of("material.ejectionFraction must be from zero to one");
+        switch (ricochetSurface) {
+            case "auto", "none", "stone", "wood", "metal", "soft" -> {}
+            default -> { return Optional.of("unknown ricochetSurface: " + ricochetSurface); }
+        }
         return Optional.empty();
     }
 

@@ -1,5 +1,6 @@
 {
   "material": {
+    "ricochetSurface": "metal",
     "density": 7800,
     "strength": 300000000,
     "drag": 7800,

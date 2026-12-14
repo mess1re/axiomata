@@ -1,5 +1,7 @@
 package me.mss1r.axiomata.ballistics;
 
+import me.mss1r.axiomata.collision.StructureCollisionResolver;
+import me.mss1r.axiomata.ballistics.profile.ImpactMaterialProfile;
 import net.minecraft.world.level.ClipContext;
 import me.mss1r.axiomata.ballistics.profile.ProjectilePhysicsProfile;
 import me.mss1r.axiomata.data.profile.ProfileCatalog;
@@ -60,6 +62,8 @@ public abstract class BallisticProjectile extends ThrowableItemProjectile {
     private boolean hitEntityThisTick;
     private static final int MAX_CONTACTS_PER_TICK = 8;
     private boolean redirected;
+    private Vec3 segmentStart = Vec3.ZERO;
+    private Vec3 segmentEnd = Vec3.ZERO;
     private boolean vanillaMove;
     private double timeLeft;
     private Vec3 outgoing;
@@ -193,6 +197,7 @@ public abstract class BallisticProjectile extends ThrowableItemProjectile {
     @Override
     protected void onHit(HitResult hitResult) {
         if (hitResult instanceof EntityHitResult contact) {
+            if (deflectStructure(contact)) return;
             damageStructure(contact);
             hitEntityThisTick = true;
         }
@@ -208,13 +213,15 @@ public abstract class BallisticProjectile extends ThrowableItemProjectile {
         var impact = impactTarget(hitTarget, entityHitResult.getLocation());
         if (impact != null && impact.physics().passedThrough()) {
             continueThrough(impact.physics());
-        } else discard();
+        } else if (!hasPendingRedirect()) discard();
     }
 
     @Override
     public void tick() {
         Vec3 previousPos = position();
         Vec3 previousMovement = getDeltaMovement();
+        segmentStart = previousPos;
+        segmentEnd = previousPos.add(previousMovement);
         hitEntityThisTick = false;
         redirected = false;
         outgoing = null;
@@ -233,6 +240,10 @@ public abstract class BallisticProjectile extends ThrowableItemProjectile {
         try {
             vanillaMove = true;
             super.tick();
+            // Trace the original segment only until the first turn. Later legs get their own sweep.
+            if (!redirected && !inGround && !isRemoved() && level() instanceof ServerLevel server) {
+                sweepMissedEntityHit(server, previousPos, position(), previousMovement);
+            }
             vanillaMove = false;
             if (redirected && !isRemoved() && level() instanceof ServerLevel server) {
                 finishRedirectedMove(server);
@@ -245,25 +256,26 @@ public abstract class BallisticProjectile extends ThrowableItemProjectile {
             applyingPredictedPhysics = false;
         }
 
-        if (!this.inGround && !this.isRemoved() && this.level() instanceof ServerLevel serverLevel) {
-            // The straight chord would hit things the two legs went around.
-            if (!redirected) sweepMissedEntityHit(serverLevel, previousPos, position(), previousMovement);
-        }
     }
 
     protected final boolean redirectedThisTick() { return redirected; }
 
     /** Called from a block hit. Synthetic fallback hits have no reliable face. */
     protected final boolean redirectAt(BlockHitResult hit, Vec3 velocity) {
-        if ((!vanillaMove && !redirected) || hit.isInside() || velocity.lengthSqr() < 1E-8) return false;
-        Vec3 normal = Vec3.atLowerCornerOf(hit.getDirection().getNormal());
+        return !hit.isInside() && redirectAt(hit.getLocation(), Vec3.atLowerCornerOf(hit.getDirection().getNormal()), velocity);
+    }
+
+    protected final boolean hasPendingRedirect() { return outgoing != null; }
+
+    private boolean redirectAt(Vec3 point, Vec3 normal, Vec3 velocity) {
+        if ((!vanillaMove && !redirected) || velocity.lengthSqr() < 1E-8) return false;
         if (velocity.dot(normal) <= 0 || getDeltaMovement().dot(normal) >= 0) return false;
         if (vanillaMove) {
-            timeLeft = Math.max(0, 1 - position().distanceTo(hit.getLocation()) / getDeltaMovement().length());
+            timeLeft = Math.max(0, 1 - segmentStart.distanceTo(point) / Math.max(1E-8, segmentStart.distanceTo(segmentEnd)));
         }
         redirected = true;
         outgoing = velocity;
-        setPos(hit.getLocation().add(normal.scale(1E-4)));
+        setPos(point.add(normal.scale(1E-4)));
         // Vanilla still adds the current motion after onHit returns. We've already reached the face.
         setDeltaMovement(Vec3.ZERO);
         return true;
@@ -276,6 +288,8 @@ public abstract class BallisticProjectile extends ThrowableItemProjectile {
             setDeltaMovement(motion);
             Vec3 start = position();
             Vec3 end = start.add(motion.scale(timeLeft));
+            segmentStart = start;
+            segmentEnd = end;
             var block = level.clip(new ClipContext(start, end, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, this));
             Vec3 limit = block.getLocation();
             var entity = start.distanceToSqr(limit) < 1E-12 ? null : ProjectileSweep.findFirstEntityHit(
@@ -430,6 +444,7 @@ public abstract class BallisticProjectile extends ThrowableItemProjectile {
         }
 
         hitEntityThisTick = true;
+        if (deflectStructure(hit)) return true;
         damageStructure(hit);
         onHitEntity(hit);
         return true;
@@ -620,6 +635,36 @@ public abstract class BallisticProjectile extends ThrowableItemProjectile {
         return responsiblePlayer(getOwner());
     }
 
+    protected boolean canDeflect() { return false; }
+
+    protected Vec3 deflection(ImpactMaterialProfile material, Vec3 normal) { return Vec3.ZERO; }
+
+    protected void onDeflected(EntityHitResult hit, ImpactMaterialProfile material, Vec3 incoming, Vec3 reflected) {}
+
+    private boolean deflectStructure(EntityHitResult hit) {
+        Entity target = hit.getEntity();
+        if (!(target instanceof CollidableStructure structure) || !canDeflect() || level().isClientSide
+                || !mayHitTarget(target) || hasHitTarget(target)) return false;
+        var face = hit instanceof ProjectileSweep.PartHit part ? part.face
+                : StructureCollisionResolver.clipSurface(structure, segmentStart, segmentEnd,
+                getSupplementalEntitySweepPadding()).orElse(null);
+        if (face == null || face.normal().lengthSqr() < .99) return false;
+        ImpactMaterialProfile material;
+        if (target instanceof StructuralImpactTarget living) material = living.impactMaterial(face.group(), face.point());
+        else if (target instanceof ProjectileContactTarget ship) material = ship.contactMaterial(face.group(), face.point());
+        else return false;
+        return deflectEntity(target, face.point(), face.normal(), material, deflection(material, face.normal()));
+    }
+
+    private boolean deflectEntity(Entity target, Vec3 point, Vec3 normal, ImpactMaterialProfile material, Vec3 reflected) {
+        Vec3 incoming = getDeltaMovement();
+        if (!redirectAt(point, normal, reflected)) return false;
+        rememberHitTarget(target);
+        hitEntityThisTick = true;
+        onDeflected(new EntityHitResult(target, point), material, incoming, reflected);
+        return true;
+    }
+
     private void damageStructure(EntityHitResult hit) {
         if (level().isClientSide || !(hit.getEntity() instanceof ProjectileContactTarget structure)
                 || hit.getEntity() instanceof LivingEntity || !mayHitTarget(hit.getEntity()) || hasHitTarget(hit.getEntity())) return;
@@ -660,6 +705,16 @@ public abstract class BallisticProjectile extends ThrowableItemProjectile {
         var source = new DirectImpactSource(original, living, shot, velocity, profile.directHit());
         // Resolve against the equipment and motion at contact, before hurt can break armor or add knockback.
         var body = ProjectilePhysics.prepare(velocity.normalize(), at, living, target);
+        var result = body.resolve(shot, velocity.length());
+        Vec3 armorNormal = Vec3.ZERO;
+        Vec3 reflected = Vec3.ZERO;
+        if (canDeflect() && result.stoppedAtArmor() && !result.embedded() && (vanillaMove || redirected)) {
+            armorNormal = body.normal();
+            reflected = deflection(body.equipment().material(), armorNormal);
+            if (reflected.lengthSqr() > 0) {
+                source.armorDamageScale((float) (1 - reflected.lengthSqr() / getDeltaMovement().lengthSqr()));
+            }
+        }
         boolean applied = damage > 0 && target.hurt(source, damage);
         var shield = source.contact();
         // A pack can set HP damage to zero and still rely on the collision for knockback.
@@ -668,11 +723,23 @@ public abstract class BallisticProjectile extends ThrowableItemProjectile {
 
         boolean stopped = shield != null && shield.exitSpeed() == 0;
         var direction = velocity.normalize();
-        var result = body.resolve(shot, shield == null ? velocity.length() : shield.exitSpeed());
+        // A shield accepted by vanilla takes precedence over the armor behind it.
+        if (shield != null) {
+            result = body.resolve(shot, shield.exitSpeed());
+            if (stopped && !shield.embedded() && canDeflect()) {
+                Vec3 normal = living.getViewVector(1);
+                deflectEntity(target, at, normal, source.shieldMaterial(), deflection(source.shieldMaterial(), normal));
+            }
+        } else if (reflected.lengthSqr() > 0) {
+            deflectEntity(target, at, armorNormal, body.equipment().material(), reflected);
+        }
         if (living.isAlive()) {
             living.setDeltaMovement(previousMotion);
             Vec3 change = result.targetVelocityMps().subtract(previousMotion.scale(TICKS_PER_SECOND));
             if (shield != null) change = change.add(direction.scale(shield.impulse() / body.mass()));
+            if (outgoing != null) {
+                change = velocity.subtract(outgoing.scale(TICKS_PER_SECOND)).scale(shot.massKg() / body.mass());
+            }
             ImpactReactions.apply(new ImpactReactions.Impact(serverLevel, living, at, change,
                     ImpactReactions.Kind.DIRECT, ImpactSource.of(this)));
         }

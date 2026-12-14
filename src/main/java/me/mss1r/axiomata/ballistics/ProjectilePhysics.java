@@ -21,7 +21,10 @@ import java.util.List;
 public final class ProjectilePhysics {
     private ProjectilePhysics() {}
     public record Hit(double exitSpeedMps, boolean passedThrough, double workJ,
-                      Vec3 targetVelocityMps, Vec3 exitPosition, boolean embedded) {
+                      Vec3 targetVelocityMps, Vec3 exitPosition, boolean embedded, boolean stoppedAtArmor) {
+        public Hit(double speed, boolean passed, double work, Vec3 motion, Vec3 exit, boolean embedded) {
+            this(speed, passed, work, motion, exit, embedded, false);
+        }
         public Hit(double speed, boolean passed, double work, Vec3 motion, Vec3 exit) {
             this(speed, passed, work, motion, exit, false);
         }
@@ -47,23 +50,27 @@ public final class ProjectilePhysics {
         double length = spans.stream().mapToDouble(span -> span.end() - span.start()).sum();
         Vec3 initialTargetVelocity = target.getDeltaMovement().scale(20);
         var armor = structure == null ? armorAt(target, contact) : null;
-        var facing = armor == null ? null : armor.facing(Math.abs(direction.dot(entryNormal(target.getBoundingBox(), contact))));
+        // The entity sweep is padded. Its first point can be closer to a different face than the one crossed.
+        Vec3 entry = spans.isEmpty() ? contact : contact.add(direction.scale(spans.get(0).start()));
+        Vec3 normal = armor == null ? Vec3.ZERO : entryNormal(target.getBoundingBox(), entry);
+        var facing = armor == null ? null : armor.facing(Math.abs(direction.dot(normal)));
         Vec3 exit = spans.isEmpty() ? contact : contact.add(direction.scale(spans.get(spans.size() - 1).end() + 1e-4));
-        return new Contact(direction, initialTargetVelocity, mass, length, material, facing, contact, exit);
+        return new Contact(direction, initialTargetVelocity, mass, length, material, facing, armor, normal, contact, exit);
     }
 
     record Contact(Vec3 direction, Vec3 initialTargetVelocity, double mass, double length,
-                   ImpactMaterialProfile material, BackedImpact.Facing armor, Vec3 contact, Vec3 exit) {
+                   ImpactMaterialProfile material, BackedImpact.Facing armor, ArmorImpactProfile equipment, Vec3 normal, Vec3 contact, Vec3 exit) {
         Hit resolve(LayeredImpact.Shot shot, double speed) {
             if (!(speed > 0)) return new Hit(0, false, 0, initialTargetVelocity, contact);
             if (!(length > 0)) return new Hit(speed, true, 0, initialTargetVelocity, contact);
             double targetSpeed = initialTargetVelocity.dot(direction);
             var body = new LayeredImpact.Layer(length, material.resistance());
             double bodyWork, kept, bodySpeed;
-            boolean passed, embedded;
+            boolean passed, embedded, stoppedAtArmor = false;
             if (armor != null) {
                 var result = BackedImpact.resolve(shot, speed, armor, mass, targetSpeed, body);
                 embedded = result.embedded();
+                stoppedAtArmor = result.retainedProjectileMassKg() > shot.massKg();
                 bodyWork = result.bodyWorkJ();
                 kept = result.projectileVelocityMps();
                 bodySpeed = result.bodyVelocityMps();
@@ -77,7 +84,7 @@ public final class ProjectilePhysics {
                 passed = result.passedThrough();
             }
             return new Hit(Math.max(0, kept), passed, bodyWork,
-                    initialTargetVelocity.add(direction.scale(bodySpeed - targetSpeed)), exit, embedded);
+                    initialTargetVelocity.add(direction.scale(bodySpeed - targetSpeed)), exit, embedded, stoppedAtArmor);
         }
     }
 

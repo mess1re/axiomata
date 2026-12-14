@@ -865,9 +865,20 @@ public final class StructureCollisionResolver {
     public static Optional<Vec3> clipSegment(
             StructureTransform transform, List<CollisionGroup> groups,
             Vec3 worldStart, Vec3 worldEnd, double padding) {
+        return clipSurface(transform, groups, worldStart, worldEnd, padding, false).map(SurfaceHit::point);
+    }
+
+    public record SurfaceHit(Vec3 point, Vec3 normal, String group) {}
+
+    public static Optional<SurfaceHit> clipSurface(CollidableStructure structure, Vec3 start, Vec3 end, double padding) {
+        return clipSurface(structure.collisionTransform(), structure.collisionGroups(), start, end, padding, true);
+    }
+
+    private static Optional<SurfaceHit> clipSurface(StructureTransform transform, List<CollisionGroup> groups,
+                                                     Vec3 worldStart, Vec3 worldEnd, double padding, boolean needNormal) {
         Vec3 structureStart = transform.toLocal(worldStart);
         Vec3 structureEnd = transform.toLocal(worldEnd);
-        Vec3 closest = null;
+        SurfaceHit closest = null;
         double closestDistanceSqr = Double.MAX_VALUE;
         for (CollisionGroup group : groups) {
             for (CollisionPart part : group.parts()) {
@@ -882,7 +893,16 @@ public final class StructureCollisionResolver {
                 Vec3 worldHit = transform.toWorld(group.fromPart(part, localHit.get()));
                 double distanceSqr = worldStart.distanceToSqr(worldHit);
                 if (distanceSqr < closestDistanceSqr) {
-                    closest = worldHit;
+                    Vec3 normal = Vec3.ZERO;
+                    if (needNormal && !box.contains(start)) {
+                        var face = AABB.clip(List.of(box), start, end, net.minecraft.core.BlockPos.ZERO);
+                        if (face != null) {
+                            Vec3 offset = Vec3.atLowerCornerOf(face.getDirection().getNormal());
+                            normal = transform.toWorld(group.fromPart(part, localHit.get().add(offset)))
+                                    .subtract(worldHit).normalize();
+                        }
+                    }
+                    closest = new SurfaceHit(worldHit, normal, group.name());
                     closestDistanceSqr = distanceSqr;
                 }
             }

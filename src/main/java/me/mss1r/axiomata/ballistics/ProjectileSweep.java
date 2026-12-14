@@ -92,6 +92,7 @@ public final class ProjectileSweep {
                 .expandTowards(segment);
         Entity closestEntity = null;
         Vec3 closestHit = null;
+        StructureCollisionResolver.SurfaceHit closestFace = null;
         double closestDistanceSqr = Double.MAX_VALUE;
 
         Set<Entity> candidates = Collections.newSetFromMap(new IdentityHashMap<>());
@@ -109,6 +110,7 @@ public final class ProjectileSweep {
                 continue;
             }
             Optional<Vec3> hit;
+            StructureCollisionResolver.SurfaceHit face = null;
             if (target instanceof CollidableStructure structure && !structure.collisionGroups().isEmpty()) {
                 AABB modelBounds = StructureCollisionResolver.worldBounds(structure);
                 if (modelBounds == null || !modelBounds.inflate(hitboxPadding).intersects(searchBox)) {
@@ -116,7 +118,13 @@ public final class ProjectileSweep {
                 }
                 double padding = target instanceof ProjectileContactTarget && !(projectile instanceof BallisticProjectile)
                         ? 0 : hitboxPadding;
-                hit = StructureCollisionResolver.clipSegment(structure, previousPos, end, padding);
+                if (projectile instanceof BallisticProjectile shot && shot.canDeflect()) {
+                    face = StructureCollisionResolver.clipSurface(structure, previousPos, end, padding).orElse(null);
+                    if (face == null) continue;
+                    hit = Optional.of(face.point());
+                } else {
+                    hit = StructureCollisionResolver.clipSegment(structure, previousPos, end, padding);
+                }
             } else {
                 AABB targetBox = target.getBoundingBox().inflate(hitboxPadding);
                 hit = targetBox.contains(previousPos)
@@ -135,10 +143,21 @@ public final class ProjectileSweep {
 
             closestEntity = target;
             closestHit = hitLocation;
+            closestFace = face;
             closestDistanceSqr = distanceSqr;
         }
 
+        if (closestFace != null) return new PartHit(closestEntity, closestFace);
         return closestEntity == null ? null : new EntityHitResult(closestEntity, closestHit);
+    }
+
+    static final class PartHit extends EntityHitResult {
+        final StructureCollisionResolver.SurfaceHit face;
+
+        PartHit(Entity entity, StructureCollisionResolver.SurfaceHit face) {
+            super(entity, face.point());
+            this.face = face;
+        }
     }
 
     private static boolean isBlockedBeforeHit(ServerLevel serverLevel, Entity projectile, Vec3 previousPos,

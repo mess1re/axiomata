@@ -25,6 +25,12 @@ public final class DirectImpactSource extends DamageSource {
     private final boolean disablesShield;
     private ItemStack shield = ItemStack.EMPTY;
     private ShieldContact contact;
+    private ImpactMaterialProfile shieldMaterial;
+    private float armorDamageScale = 1;
+
+    ImpactMaterialProfile shieldMaterial() { return shieldMaterial; }
+
+    void armorDamageScale(float scale) { armorDamageScale = scale; }
     private float beforeArmor;
 
     DirectImpactSource(DamageSource original, LivingEntity target, LayeredImpact.Shot shot,
@@ -42,7 +48,8 @@ public final class DirectImpactSource extends DamageSource {
     }
 
     public float afterArmor(LivingEntity victim, float remaining) {
-        return victim == target ? DirectDamage.afterArmor(beforeArmor, remaining, piercing) : remaining;
+        if (victim != target) return remaining;
+        return DirectDamage.afterArmor(beforeArmor, remaining, piercing) * (contact == null ? armorDamageScale : 1);
     }
 
     public float remainingDamage(float incoming) {
@@ -57,6 +64,7 @@ public final class DirectImpactSource extends DamageSource {
             var id = BuiltInRegistries.ITEM.getKey(shield.getItem());
             var profile = ImpactProfiles.ARMOR.snapshot().getOrDefault(id, DEFAULT_SHIELD);
             Vec3 direction = velocity.normalize();
+            shieldMaterial = profile.material();
             contact = ShieldContact.resolve(shot, velocity.length(), target.getDeltaMovement().dot(direction) * 20,
                     profile.facing(Math.abs(direction.dot(target.getViewVector(1)))));
         }

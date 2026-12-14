@@ -1,5 +1,6 @@
 package me.mss1r.axiomata.blueprint.config;
 
+import me.mss1r.axiomata.blueprint.api.definition.BlueprintDefinitions;
 import me.mss1r.axiomata.Axiomata;
 
 //? if <1.21 {
@@ -61,7 +62,13 @@ public final class BlueprintServerConfig {
     }
 
     public static boolean disabled(String id) {
-        return id != null && DISABLED.get().contains(id);
+        if (id == null || DISABLED.get().isEmpty()) return false;
+        // A deployer can pass a saved ID directly, without opening the blueprint item first.
+        String current = BlueprintDefinitions.canonicalId(id);
+        for (String disabled : DISABLED.get()) {
+            if (current.equals(BlueprintDefinitions.canonicalId(disabled))) return true;
+        }
+        return false;
     }
 
     public static double getHitsPerItem() {

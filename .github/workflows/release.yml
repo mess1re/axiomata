@@ -17,6 +17,7 @@ on:
         type: choice
         options:
           - all
+          - github-only
           - modrinth
 
 permissions:
@@ -29,17 +30,35 @@ concurrency:
 jobs:
   release:
     runs-on: ubuntu-latest
+    outputs:
+      target: ${{ steps.publish.outputs.target }}
     env:
       RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
       CURSEFORGE_PROJECT_ID: "1713796"
       MODRINTH_PROJECT_ID: "VHAvNpmA"
-      PUBLISH_TARGET: ${{ inputs.target || 'all' }}
 
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
         with:
           ref: ${{ env.RELEASE_TAG }}
+
+      - name: Select publishing target
+        id: publish
+        env:
+          TARGET: ${{ inputs.target }}
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            subject=$(git for-each-ref --format='%(contents:subject)' "$GITHUB_REF")
+            [[ -n "$subject" ]] || exit 1
+            target=all
+            if [[ "$subject" == *"[github-only]"* ]]; then
+              target=github-only
+            fi
+          else
+            target="$TARGET"
+          fi
+          echo "target=$target" >> "$GITHUB_OUTPUT"
 
       - name: Set up Java
         uses: actions/setup-java@v6
@@ -96,7 +115,7 @@ jobs:
           ./gradlew clean build :fabric:1.20.1:runGameTest :fabric:1.21.1:runGameTest
 
       - name: Create GitHub release
-        if: env.PUBLISH_TARGET != 'modrinth'
+        if: steps.publish.outputs.target != 'modrinth'
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -134,7 +153,7 @@ jobs:
           fi
 
       - name: Publish to CurseForge
-        if: env.PUBLISH_TARGET != 'modrinth'
+        if: steps.publish.outputs.target == 'all'
         shell: bash
         env:
           CURSEFORGE_TOKEN: ${{ secrets.CURSEFORGE_TOKEN }}
@@ -206,6 +225,7 @@ jobs:
           upload_file "$fabric_121_jar" "1.21.1" "Fabric"
 
       - name: Publish to Modrinth
+        if: steps.publish.outputs.target == 'all' || steps.publish.outputs.target == 'modrinth'
         shell: bash
         env:
           MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN }}
@@ -307,7 +327,7 @@ jobs:
           upload_file "$fabric_121_jar" "1.21.1" "Fabric" "fabric"
 
   update-notices:
-    if: github.repository == 'mess1re/axiomata'
+    if: github.repository == 'mess1re/axiomata' && needs.release.outputs.target != 'github-only'
     needs: release
     runs-on: ubuntu-latest
     concurrency:

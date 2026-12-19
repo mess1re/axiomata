@@ -59,10 +59,10 @@ public class BlueprintUseScreen extends AbstractContainerScreen<BlueprintUseMenu
                 ? Component.translatable("gui.axiomata.start_construction")
                 : Component.translatable("gui.axiomata.use_blueprint");
 
-        this.actionButton = this.addRenderableWidget(new Button.Builder(buttonText, btn -> {
-            NetworkHandler.sendToServer(createUsePacket());
-            this.onClose();
-        }).pos(centerX - 70, btnY).size(140, 22).build());
+        // The server checks the open menu before consuming the blueprint and closes it on success.
+        this.actionButton = this.addRenderableWidget(new Button.Builder(buttonText,
+                btn -> NetworkHandler.sendToServer(createUsePacket()))
+                .pos(centerX - 70, btnY).size(140, 22).build());
         updateActionButtonState();
     }
 

@@ -4,15 +4,32 @@
 
 ### Added
 
-- Energy-limited impact impulses with cover, target mass and knockback resistance.
-- Shared reaction hooks for ragdoll integrations.
-- Supported mass queries for stacked structures and rope rendering for integrating mods.
+- Optional Diegesis integration for the drawing table.
+- Client and server toggles for structural cracks.
+- Server blacklist for blueprints.
+- Projectile ricochets and configurable impact materials.
+- API for block damage permissions and impact reactions.
+
+### Changed
+
+- Redesigned the drawing table and its menu.
+- Updated inkwell models and the rope icon.
+- Reworked shield penetration, armour wear and impact knockback.
+- Reworked muzzle smoke, volley smoke and impact particles.
+- Improved rendering performance for damaged blocks.
 
 ### Fixed
 
-- Reduced frame-time cost when many damaged blocks are visible.
-- Correct crater orientation when a projectile hits a block edge.
-- Fine fragments no longer damage terrain around an impact.
+- Blueprint placement sometimes failed when the menu closed.
+- Players lost momentum when jumping off moving structures.
+- Hits on block edges left misaligned craters.
+- Fine fragments damaged nearby blocks.
+- Incorrect recipe category for the construction hammer.
+
+### Compatibility
+
+- Update Axiomata on both client and server.
+- Removed the old projectile damage and shield helpers.
 
 ## 0.1.0-beta.10
 

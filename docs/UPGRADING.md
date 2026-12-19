@@ -1,28 +1,37 @@
 # Updating Axiomata
 
-Replace the jar on both sides with the matching new version. Back up the world
-before updating. Built-in data comes from the new jar; custom datapacks are not
-rewritten.
+Back up the world and replace the jar on both the client and the server.
+Check that the mods using Axiomata support the new version before opening the world.
 
-The server config keeps valid construction settings. The loader adds missing
-settings and updates comments. Existing values do not change when defaults do.
+## Existing worlds
 
-Both configs have `configVersion = 1`, the first versioned layout. Unversioned
-server configs receive the field without resetting their settings. This version
-is independent of the mod version and only needs to change when the config
-layout or a setting's meaning changes. Such a change will need a migration and
-a backup before the loader corrects the file, not just a new version number.
+Built-in definitions come from the new jar. Custom data packs keep their files and can
+still override those definitions. If a change seems to be missing, check for a pack
+that supplies the same resource ID.
+
+The loader fills in missing config entries and preserves valid values. A changed default
+therefore only affects new entries. Leave `configVersion` alone. It tracks the file
+format independently of the mod version.
+
+## Structural cracks
+
+Recent builds send impact cracks separately from the player's mining animation.
+Both sides need support for this packet. The client and server each have a
+`showBlockDamage` setting under `[blockDamage]`, enabled by default.
+
+| File | Effect of setting it to `false` |
+| --- | --- |
+| `config/axiomata-client.toml` | Hides structural cracks locally. |
+| `<world>/serverconfig/axiomata-ballistics-server.toml` | Clears cracks for all players and stops sending updates. |
+
+Re-enabling the display restores cracks on loaded blocks whose damage is still active.
+These settings leave accumulated damage, destruction thresholds and debris unchanged.
 
 ## Update notices
 
-The loader checks separate `updates/*.json` files for Forge and NeoForge. The
-release workflow advances them after uploads succeed; rerunning an old release
-cannot replace a newer version number. These files do not contain changelogs.
+Axiomata shows a download link in chat at most once per launch. Set `showNotice = false`
+under `[updates]` in `config/axiomata-client.toml` to hide it.
 
-The client shows one clickable message per launch when a newer version is
-available. Failed checks, current versions and development builds ahead of a
-release do not generate messages. No jars are downloaded or installed.
-
-Set `updates.showNotice = false` in `config/axiomata-client.toml` to hide the chat
-message. The loader's global version-check setting controls its network request
-and standard Mods-screen indicator.
+Forge and NeoForge use their loader's version checker. Its global setting controls the
+network request and the Mods screen indicator. Fabric checks its own [update feed](../updates/fabric.json)
+when notices are enabled. Updates are installed manually.

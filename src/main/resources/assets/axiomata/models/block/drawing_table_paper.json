@@ -1,0 +1,20 @@
+{
+  "ambientocclusion": false,
+  "parent": "block/block",
+  "texture_size": [64, 64],
+  "textures": {
+    "2": "axiomata:block/drawing_table",
+    "particle": "axiomata:block/drawing_table_particle"
+  },
+  "elements": [
+    {
+      "name": "plan",
+      "from": [10, 16.05, 1.25],
+      "to": [22, 16.05, 13.25],
+      "faces": {
+        "up": { "uv": [8, 0, 11, 3], "texture": "#2" },
+        "down": { "uv": [8, 0, 11, 3], "texture": "#2" }
+      }
+    }
+  ]
+}

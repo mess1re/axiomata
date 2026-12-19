@@ -10,12 +10,12 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 import net.minecraft.world.level.BlockGetter;
 
 public class Inkwell extends Block {
-    private static final VoxelShape SHAPE = Shapes.or(
-            Block.box(7, 0, 6, 9, 5, 7),
-            Block.box(7, 0, 9, 9, 5, 10),
-            Block.box(6, 0, 6, 7, 5, 10),
-            Block.box(9, 0, 6, 10, 5, 10),
-            Block.box(7, 0, 7, 9, 1, 9)
+    static final VoxelShape SHAPE = Shapes.or(
+            Block.box(6, 0, 6, 10, 2.5, 10),
+            Block.box(6.5, 2.5, 6.5, 9.5, 3.5, 7),
+            Block.box(6.5, 2.5, 9, 9.5, 3.5, 9.5),
+            Block.box(6.5, 2.5, 7, 7, 3.5, 9),
+            Block.box(9, 2.5, 7, 9.5, 3.5, 9)
     );
 
     public Inkwell() {

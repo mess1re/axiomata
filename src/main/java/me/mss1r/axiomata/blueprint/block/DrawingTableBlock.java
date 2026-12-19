@@ -26,6 +26,7 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.DirectionProperty;
+import net.minecraft.world.level.block.state.properties.BooleanProperty;
 import net.minecraft.world.level.block.state.properties.EnumProperty;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.shapes.CollisionContext;
@@ -48,28 +49,45 @@ public class DrawingTableBlock extends HorizontalDirectionalBlock implements Ent
 
     public static final DirectionProperty FACING = HorizontalDirectionalBlock.FACING;
     public static final EnumProperty<ModelType> MODEL_TYPE = EnumProperty.create("model", ModelType.class);
+    public static final EnumProperty<Paper> PAPER = EnumProperty.create("paper", Paper.class);
+    public static final BooleanProperty INK = BooleanProperty.create("ink");
 
     private static final VoxelShape SHAPE_MAIN = Shapes.or(
             Block.box(0, 13, 0, 16, 16, 16),
             Block.box(12, 0, 1, 15, 13, 4),
-            Block.box(12, 0, 12, 15, 13, 15)
+            Block.box(12, 0, 12, 15, 13, 15),
+            Block.box(12.5, 3, 4, 14.5, 5, 12),
+            Block.box(0, 3, 7, 12.5, 5, 9),
+            Block.box(12.5, 11, 4, 14.5, 13, 12),
+            Block.box(0, 11, 1.5, 12, 13, 3.5),
+            Block.box(0, 11, 12.5, 12, 13, 14.5)
     );
     private static final VoxelShape SHAPE_SIDE = Shapes.or(
             Block.box(0, 13, 0, 16, 16, 16),
             Block.box(1, 0, 1, 4, 13, 4),
-            Block.box(1, 0, 12, 4, 13, 15)
+            Block.box(1, 0, 12, 4, 13, 15),
+            Block.box(1.5, 3, 4, 3.5, 5, 12),
+            Block.box(3.5, 3, 7, 16, 5, 9),
+            Block.box(1.5, 11, 4, 3.5, 13, 12),
+            Block.box(4, 11, 1.5, 16, 13, 3.5),
+            Block.box(4, 11, 12.5, 16, 13, 14.5)
     );
+
+    private static final VoxelShape[] MAIN_SHAPES = rotations(SHAPE_MAIN);
+    private static final VoxelShape[] SIDE_SHAPES = rotations(SHAPE_SIDE);
 
     public DrawingTableBlock(Properties properties) {
         super(properties);
         this.registerDefaultState(this.stateDefinition.any()
                 .setValue(FACING, Direction.NORTH)
+                .setValue(PAPER, Paper.NONE)
+                .setValue(INK, false)
                 .setValue(MODEL_TYPE, ModelType.MAIN));
     }
 
     @Override
     protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
-        builder.add(FACING, MODEL_TYPE);
+        builder.add(FACING, MODEL_TYPE, PAPER, INK);
     }
 
     @Nullable
@@ -153,12 +171,8 @@ public class DrawingTableBlock extends HorizontalDirectionalBlock implements Ent
 
     @Override
     public VoxelShape getShape(BlockState state, BlockGetter world, BlockPos pos, CollisionContext ctx) {
-        Direction facing = state.getValue(FACING);
-        if (state.getValue(MODEL_TYPE) == ModelType.MAIN) {
-            return rotateShape(Direction.SOUTH, facing, SHAPE_MAIN);
-        } else {
-            return rotateShape(Direction.SOUTH, facing, SHAPE_SIDE);
-        }
+        VoxelShape[] shapes = state.getValue(MODEL_TYPE) == ModelType.MAIN ? MAIN_SHAPES : SIDE_SHAPES;
+        return shapes[state.getValue(FACING).get2DDataValue()];
     }
 
     @Nullable
@@ -195,7 +209,9 @@ public class DrawingTableBlock extends HorizontalDirectionalBlock implements Ent
                 be = level.getBlockEntity(mainPos);
             }
             if (be instanceof DrawingTableBlockEntity drawingTable && player instanceof ServerPlayer serverPlayer) {
-                MenuRegistry.openExtendedMenu(serverPlayer, drawingTable);
+                // Older saves only stored the supplies in the inventory.
+                drawingTable.syncSupplies();
+                MenuRegistry.openMenu(serverPlayer, drawingTable);
             }
         }
 
@@ -213,13 +229,13 @@ public class DrawingTableBlock extends HorizontalDirectionalBlock implements Ent
         super.onRemove(state, level, pos, replacement, moving);
     }
 
-    private static VoxelShape rotateShape(Direction from, Direction to, VoxelShape shape) {
-        int times = ((to.get2DDataValue() - from.get2DDataValue()) + 4) % 4;
-        VoxelShape rotated = shape;
-        for (int i = 0; i < times; i++) {
-            rotated = rotate90(rotated);
-        }
-        return rotated;
+    private static VoxelShape[] rotations(VoxelShape south) {
+        VoxelShape[] shapes = new VoxelShape[4];
+        shapes[Direction.SOUTH.get2DDataValue()] = south;
+        shapes[Direction.WEST.get2DDataValue()] = rotate90(south);
+        shapes[Direction.NORTH.get2DDataValue()] = rotate90(shapes[Direction.WEST.get2DDataValue()]);
+        shapes[Direction.EAST.get2DDataValue()] = rotate90(shapes[Direction.NORTH.get2DDataValue()]);
+        return shapes;
     }
 
     private static VoxelShape rotate90(VoxelShape shape) {
@@ -231,6 +247,15 @@ public class DrawingTableBlock extends HorizontalDirectionalBlock implements Ent
             ));
         });
         return buffer[1];
+    }
+
+    public enum Paper implements StringRepresentable {
+        NONE, ROLLED, FLAT;
+
+        @Override
+        public String getSerializedName() {
+            return name().toLowerCase(Locale.ROOT);
+        }
     }
 
     public enum ModelType implements StringRepresentable {

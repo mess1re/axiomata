@@ -16,7 +16,7 @@ public class BlueprintMenus {
     public static final DeferredRegister<MenuType<?>> MENUS = DeferredRegister.create(BlueprintCommon.MOD_ID, Registries.MENU);
 
     public static final RegistrySupplier<MenuType<DrawingTableMenu>> DRAWING_TABLE_MENU = MENUS.register("drawing_table",
-            () -> MenuRegistry.ofExtended((id, inv, data) -> new DrawingTableMenu(id, inv, data.readBlockPos())));
+            () -> MenuRegistry.of(DrawingTableMenu::new));
 
     public static final RegistrySupplier<MenuType<BlueprintUseMenu>> BLUEPRINT_USE_MENU = MENUS.register("blueprint_use",
             () -> MenuRegistry.ofExtended((id, inv, data) -> {

@@ -1,0 +1,27 @@
+{
+  "idle_visible": false,
+  "interface": { "inventory_panel": false, "hide_player": true },
+  "camera": {
+    "position": [16, 44, -7], "target": [16, 16, 8.5], "fov": 41, "transition": 0.38,
+    "glances": [
+      { "id": "detail", "position": [16, 36, 4.5], "target": [16, 16, 7.25], "fov": 38, "time": 0.24, "back_zone": 0 }
+    ]
+  },
+  "nodes": [
+    { "id": "surface", "pos": [16, 15.95, 8], "collider": { "from": [-16, -0.02, -8], "to": [16, 0, 8] } },
+    { "id": "desk", "pos": [8, 0, 8], "visual": { "model": "axiomata:diegesis/drawing_table", "lit_as_block": true } },
+    { "id": "loose", "rotation": [0, 180, 0], "pos": [0, 0, 0] },
+    { "id": "sheet", "rotation": [0, 180, 0], "pos": [16, 16.08, 7.25], "collider": { "from": [-6, -0.02, -6], "to": [6, 0.02, 6] }, "strokes": true },
+    { "id": "ink", "pos": [7, 16, 11], "collider": { "from": [-2.3, 0, -2.3], "to": [2.3, 3.5, 2.3] } },
+    { "id": "bottle", "pos": [7, 16, 11], "visual": { "model": "axiomata:diegesis/drawing_table_ink", "anchor": [7,16,11] } },
+    { "id": "hint", "pos": [7, 16, 11], "visual": { "model": "axiomata:diegesis/drawing_table_ink", "anchor": [7,16,11], "tint": "#65FFFFFF" } },
+    { "id": "pen", "pos": [0, 0, 0], "visual": { "model": "axiomata:diegesis/drawing_table_quill", "anchor": [7.55,17.66,11] } },
+    { "id": "feather", "pos": [7, 19.5, 11], "collider": { "from": [-5, 0, -0.9], "to": [0.8, 8.7, 0.9] } },
+    { "id": "cover", "pos": [8, 0, 8], "visual": { "model": "axiomata:diegesis/drawing_table_ledger", "lit_as_block": true } },
+    { "id": "book", "rotation": [0, 180, 0], "pos": [26.5, 17.03, 8.5], "collider": { "from": [-4.3, -0.15, -4.4], "to": [4.3, 0.12, 4.4] } },
+    { "id": "roll_hint", "pos": [8, 0, 8], "visual": { "model": "axiomata:diegesis/drawing_table_scroll", "lit_as_block": true, "tint": "#65FFFFFF" } },
+    { "id": "scroll", "pos": [8, 0, 8], "visual": { "model": "axiomata:diegesis/drawing_table_scroll", "lit_as_block": true } },
+    { "id": "roll", "strokes": true, "pos": [3, 17, 8], "collider": { "from": [-1.4, -1, -5.3], "to": [1.4, 1, 5.3] } },
+    { "id": "rule", "rotation": [0, 180, 0], "pos": [15, 16.6, 14.5], "collider": { "from": [-6, -0.4, -1], "to": [6, 0, 1] } }
+  ]
+}

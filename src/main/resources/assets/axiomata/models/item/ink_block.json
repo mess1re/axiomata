@@ -1,3 +1,74 @@
 {
-  "parent": "axiomata:block/ink_block"
+  "parent": "axiomata:item/inkwell",
+  "textures": {
+    "pot": "axiomata:item/inkwell",
+    "particle": "#pot"
+  },
+  "elements": [
+    {
+      "name": "body",
+      "from": [4, 4.5, 4],
+      "to": [12, 9.5, 12],
+      "faces": {
+        "north": { "uv": [0, 0, 8, 5], "texture": "#pot" },
+        "east": { "uv": [0, 0, 8, 5], "texture": "#pot" },
+        "south": { "uv": [0, 0, 8, 5], "texture": "#pot" },
+        "west": { "uv": [0, 0, 8, 5], "texture": "#pot" },
+        "up": { "uv": [0, 5, 8, 13], "texture": "#pot" },
+        "down": { "uv": [0, 5, 8, 13], "texture": "#pot" }
+      }
+    },
+    {
+      "name": "front",
+      "from": [5, 9.5, 5],
+      "to": [11, 11.5, 6],
+      "faces": {
+        "north": { "uv": [0, 13, 6, 15], "texture": "#pot" },
+        "east": { "uv": [5, 13, 6, 15], "texture": "#pot" },
+        "south": { "uv": [10, 13, 14, 15], "texture": "#pot" },
+        "west": { "uv": [5, 13, 6, 15], "texture": "#pot" },
+        "up": { "uv": [0, 15, 6, 16], "texture": "#pot" }
+      }
+    },
+    {
+      "name": "back",
+      "from": [5, 9.5, 10],
+      "to": [11, 11.5, 11],
+      "faces": {
+        "north": { "uv": [10, 13, 14, 15], "texture": "#pot" },
+        "east": { "uv": [5, 13, 6, 15], "texture": "#pot" },
+        "south": { "uv": [0, 13, 6, 15], "texture": "#pot" },
+        "west": { "uv": [5, 13, 6, 15], "texture": "#pot" },
+        "up": { "uv": [0, 15, 6, 16], "texture": "#pot" }
+      }
+    },
+    {
+      "name": "left",
+      "from": [5, 9.5, 6],
+      "to": [6, 11.5, 10],
+      "faces": {
+        "east": { "uv": [10, 13, 14, 15], "texture": "#pot" },
+        "west": { "uv": [1, 13, 5, 15], "texture": "#pot" },
+        "up": { "uv": [0, 15, 1, 16], "texture": "#pot" }
+      }
+    },
+    {
+      "name": "right",
+      "from": [10, 9.5, 6],
+      "to": [11, 11.5, 10],
+      "faces": {
+        "east": { "uv": [1, 13, 5, 15], "texture": "#pot" },
+        "west": { "uv": [10, 13, 14, 15], "texture": "#pot" },
+        "up": { "uv": [0, 15, 1, 16], "texture": "#pot" }
+      }
+    },
+    {
+      "name": "ink",
+      "from": [6, 9.5, 6],
+      "to": [10, 11, 10],
+      "faces": {
+        "up": { "uv": [2, 7, 6, 11], "texture": "#pot" }
+      }
+    }
+  ]
 }

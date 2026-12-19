@@ -21,6 +21,9 @@ loom {
 
 repositories {
     mavenCentral()
+    maven("https://api.modrinth.com/maven") {
+        content { includeModule("maven.modrinth", "diegesis-api") }
+    }
     maven("https://maven.blamejared.com/")
     maven("https://dl.cloudsmith.io/public/geckolib3/geckolib/maven/") { content { includeGroupByRegex("software\\.bernie.*") } }
     maven("https://maven.architectury.dev/")
@@ -35,6 +38,10 @@ dependencies {
     minecraft("com.mojang:minecraft:$minecraftVersion")
     mappings(loom.officialMojangMappings())
     compileOnly("com.google.code.findbugs:jsr305:3.0.2")
+    // Diegesis beta.27. The Forge and NeoForge artifacts expose Mojang class names.
+    compileOnly("maven.modrinth:diegesis-api:${if (minecraftVersion == "1.20.1") "c9swqtVL" else "vVPVsSLy"}") {
+        isTransitive = false
+    }
     modImplementation("net.fabricmc:fabric-loader:$fabricLoaderVersion")
     modImplementation("dev.architectury:architectury:$architecturyVersion")
     modCompileOnly(project.property("deps.forge_config_api_port") as String)

@@ -6,6 +6,7 @@ import me.mss1r.axiomata.blueprint.blockentity.DrawingTableBlockEntity;
 import me.mss1r.axiomata.blueprint.menu.DrawingTableMenu;
 import me.mss1r.axiomata.blueprint.registry.BlueprintItems;
 import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.protocol.game.ClientboundContainerSetSlotPacket;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.item.Item;
@@ -20,9 +21,9 @@ import me.mss1r.axiomata.blueprint.BlueprintCommon;
 //?}
 
 //? if <1.21 {
-/*public record C2SSetTableSlotPacket(int slot, boolean insert) {
+/*public record C2SSetTableSlotPacket(int slot, Action action) {
 *///?} else {
-public record C2SSetTableSlotPacket(int slot, boolean insert) implements CustomPacketPayload {
+public record C2SSetTableSlotPacket(int slot, Action action) implements CustomPacketPayload {
     public static final Type<C2SSetTableSlotPacket> TYPE = new Type<>(
             ResourceIds.id(BlueprintCommon.MOD_ID, "set_table_slot"));
     public static final StreamCodec<RegistryFriendlyByteBuf, C2SSetTableSlotPacket> STREAM_CODEC =
@@ -37,13 +38,22 @@ public record C2SSetTableSlotPacket(int slot, boolean insert) implements CustomP
         return TYPE;
     }
     //?}
+
+    public enum Action {
+        REMOVE, INSERT, PLACE_ROLL, UNROLL
+    }
+
+    public C2SSetTableSlotPacket(int slot, boolean insert) {
+        this(slot, insert ? Action.INSERT : Action.REMOVE);
+    }
+
     public static void encode(C2SSetTableSlotPacket packet, FriendlyByteBuf buffer) {
         buffer.writeVarInt(packet.slot);
-        buffer.writeBoolean(packet.insert);
+        buffer.writeEnum(packet.action);
     }
 
     public static C2SSetTableSlotPacket decode(FriendlyByteBuf buffer) {
-        return new C2SSetTableSlotPacket(buffer.readVarInt(), buffer.readBoolean());
+        return new C2SSetTableSlotPacket(buffer.readVarInt(), buffer.readEnum(Action.class));
     }
 
     public static void handle(C2SSetTableSlotPacket packet, NetworkManager.PacketContext context) {
@@ -61,14 +71,19 @@ public record C2SSetTableSlotPacket(int slot, boolean insert) implements CustomP
             }
 
             SimpleContainer container = menu.getContainer();
-            if (packet.insert()) {
+            if (packet.action == Action.UNROLL || packet.action == Action.PLACE_ROLL) {
+                if (packet.slot != DrawingTableBlockEntity.SLOT_PAPER || menu.table() == null) return;
+            }
+            if (packet.action == Action.UNROLL) {
+                menu.table().unroll();
+            } else if (packet.action != Action.REMOVE) {
                 if (!container.getItem(packet.slot()).isEmpty()) {
                     return;
                 }
-                if (!takeFromInventory(player, expected)) {
-                    return;
-                }
-                container.setItem(packet.slot(), new ItemStack(expected, 1));
+                ItemStack stack = takeFromInventory(player, expected);
+                if (stack.isEmpty()) return;
+                if (packet.action == Action.PLACE_ROLL) menu.table().insertRoll(stack);
+                else container.setItem(packet.slot(), stack);
             } else {
                 ItemStack removed = container.getItem(packet.slot());
                 if (removed.isEmpty()) {
@@ -92,17 +107,17 @@ public record C2SSetTableSlotPacket(int slot, boolean insert) implements CustomP
         return null;
     }
 
-    private static boolean takeFromInventory(ServerPlayer player, Item item) {
+    private static ItemStack takeFromInventory(ServerPlayer player, Item item) {
         for (int index = 0; index < player.getInventory().getContainerSize(); index++) {
             ItemStack stack = player.getInventory().getItem(index);
             if (!stack.isEmpty() && stack.getItem() == item) {
-                stack.shrink(1);
-                if (stack.isEmpty()) {
-                    player.getInventory().setItem(index, ItemStack.EMPTY);
-                }
-                return true;
+                ItemStack taken = player.getInventory().removeItem(index, 1);
+                // The table menu has no player slots. -2 updates the inventory even while it's open.
+                player.connection.send(new ClientboundContainerSetSlotPacket(-2, 0, index,
+                        player.getInventory().getItem(index)));
+                return taken;
             }
         }
-        return false;
+        return ItemStack.EMPTY;
     }
 }

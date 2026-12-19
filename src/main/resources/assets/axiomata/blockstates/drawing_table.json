@@ -1,12 +1,29 @@
 {
-  "variants": {
-    "facing=north,model=main": { "model": "axiomata:block/drawing_table" },
-    "facing=east,model=main": { "model": "axiomata:block/drawing_table", "y": 90 },
-    "facing=south,model=main": { "model": "axiomata:block/drawing_table", "y": 180 },
-    "facing=west,model=main": { "model": "axiomata:block/drawing_table", "y": 270 },
-    "facing=north,model=side": { "model": "axiomata:block/drawing_table_side" },
-    "facing=east,model=side": { "model": "axiomata:block/drawing_table_side" },
-    "facing=south,model=side": { "model": "axiomata:block/drawing_table_side" },
-    "facing=west,model=side": { "model": "axiomata:block/drawing_table_side" }
-  }
+  "multipart": [
+    {"when": {"model": "side"}, "apply": {"model": "axiomata:block/drawing_table_side"}},
+    {"when": {"model": "main", "facing": "north"}, "apply": {"model": "axiomata:block/drawing_table"}},
+    {"when": {"model": "main", "facing": "north"}, "apply": {"model": "axiomata:block/drawing_table_ledger"}},
+    {"when": {"model": "main", "facing": "north", "paper": "rolled"}, "apply": {"model": "axiomata:block/drawing_table_scroll"}},
+    {"when": {"model": "main", "facing": "north", "paper": "flat"}, "apply": {"model": "axiomata:block/drawing_table_paper"}},
+    {"when": {"model": "main", "facing": "north", "ink": "true"}, "apply": {"model": "axiomata:block/drawing_table_ink"}},
+    {"when": {"model": "main", "facing": "north", "ink": "true"}, "apply": {"model": "axiomata:block/drawing_table_quill"}},
+    {"when": {"model": "main", "facing": "east"}, "apply": {"model": "axiomata:block/drawing_table", "y": 90}},
+    {"when": {"model": "main", "facing": "east"}, "apply": {"model": "axiomata:block/drawing_table_ledger", "y": 90}},
+    {"when": {"model": "main", "facing": "east", "paper": "rolled"}, "apply": {"model": "axiomata:block/drawing_table_scroll", "y": 90}},
+    {"when": {"model": "main", "facing": "east", "paper": "flat"}, "apply": {"model": "axiomata:block/drawing_table_paper", "y": 90}},
+    {"when": {"model": "main", "facing": "east", "ink": "true"}, "apply": {"model": "axiomata:block/drawing_table_ink", "y": 90}},
+    {"when": {"model": "main", "facing": "east", "ink": "true"}, "apply": {"model": "axiomata:block/drawing_table_quill", "y": 90}},
+    {"when": {"model": "main", "facing": "south"}, "apply": {"model": "axiomata:block/drawing_table", "y": 180}},
+    {"when": {"model": "main", "facing": "south"}, "apply": {"model": "axiomata:block/drawing_table_ledger", "y": 180}},
+    {"when": {"model": "main", "facing": "south", "paper": "rolled"}, "apply": {"model": "axiomata:block/drawing_table_scroll", "y": 180}},
+    {"when": {"model": "main", "facing": "south", "paper": "flat"}, "apply": {"model": "axiomata:block/drawing_table_paper", "y": 180}},
+    {"when": {"model": "main", "facing": "south", "ink": "true"}, "apply": {"model": "axiomata:block/drawing_table_ink", "y": 180}},
+    {"when": {"model": "main", "facing": "south", "ink": "true"}, "apply": {"model": "axiomata:block/drawing_table_quill", "y": 180}},
+    {"when": {"model": "main", "facing": "west"}, "apply": {"model": "axiomata:block/drawing_table", "y": 270}},
+    {"when": {"model": "main", "facing": "west"}, "apply": {"model": "axiomata:block/drawing_table_ledger", "y": 270}},
+    {"when": {"model": "main", "facing": "west", "paper": "rolled"}, "apply": {"model": "axiomata:block/drawing_table_scroll", "y": 270}},
+    {"when": {"model": "main", "facing": "west", "paper": "flat"}, "apply": {"model": "axiomata:block/drawing_table_paper", "y": 270}},
+    {"when": {"model": "main", "facing": "west", "ink": "true"}, "apply": {"model": "axiomata:block/drawing_table_ink", "y": 270}},
+    {"when": {"model": "main", "facing": "west", "ink": "true"}, "apply": {"model": "axiomata:block/drawing_table_quill", "y": 270}}
+  ]
 }

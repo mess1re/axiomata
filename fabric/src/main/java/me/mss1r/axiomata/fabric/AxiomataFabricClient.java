@@ -28,6 +28,7 @@ public final class AxiomataFabricClient implements ClientModInitializer {
     @Override public void onInitializeClient() {
         me.mss1r.axiomata.client.AxiomataUpdateNotifier.register();
         BlockRenderLayerMap.INSTANCE.putBlock(BlueprintBlocks.DRAWING_TABLE.get(), RenderType.cutout());
+        DrawingTableScreen.registerWorldView();
         MenuRegistry.registerScreenFactory(BlueprintMenus.DRAWING_TABLE_MENU.get(), DrawingTableScreen::new);
         MenuRegistry.registerScreenFactory(BlueprintMenus.BLUEPRINT_USE_MENU.get(), BlueprintUseScreen::new);
         ParticleProviders.register(BallisticsCommon.PARTICLES);

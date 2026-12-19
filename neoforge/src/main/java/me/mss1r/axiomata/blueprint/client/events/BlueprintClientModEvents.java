@@ -26,6 +26,7 @@ public class BlueprintClientModEvents {
     public static void clientSetup(FMLClientSetupEvent event) {
         event.enqueueWork(() -> {
             ItemBlockRenderTypes.setRenderLayer(BlueprintBlocks.DRAWING_TABLE.get(), RenderType.cutout());
+            DrawingTableScreen.registerWorldView();
         });
     }
 

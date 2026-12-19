@@ -1,6 +1,5 @@
 package me.mss1r.axiomata.blueprint.blockentity;
 
-import dev.architectury.registry.menu.ExtendedMenuProvider;
 import me.mss1r.axiomata.blueprint.tracing.BlueprintOutline;
 import me.mss1r.axiomata.blueprint.tracing.OutlineRepository;
 import me.mss1r.axiomata.blueprint.tracing.TracingRules;
@@ -8,6 +7,8 @@ import me.mss1r.axiomata.blueprint.tracing.TracingSession;
 import me.mss1r.axiomata.blueprint.tracing.TracingState;
 import me.mss1r.axiomata.blueprint.api.definition.BlueprintDefinitions;
 import me.mss1r.axiomata.blueprint.menu.DrawingTableMenu;
+import me.mss1r.axiomata.blueprint.block.DrawingTableBlock;
+import net.minecraft.world.level.block.Block;
 import me.mss1r.axiomata.blueprint.registry.BlueprintBlockEntities;
 import me.mss1r.axiomata.blueprint.registry.BlueprintItems;
 import net.minecraft.core.BlockPos;
@@ -17,7 +18,7 @@ import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.network.chat.Component;
-import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.world.MenuProvider;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
@@ -30,7 +31,7 @@ import net.minecraft.world.level.block.state.BlockState;
 
 // Tracing state belongs to the table, not its menu. Closing the screen must not discard a
 // half-finished sheet.
-public class DrawingTableBlockEntity extends BlockEntity implements ExtendedMenuProvider {
+public class DrawingTableBlockEntity extends BlockEntity implements MenuProvider {
     public static final int SLOT_PAPER = 0;
     public static final int SLOT_INK = 1;
     public static final int SLOT_RESULT = 2;
@@ -40,7 +41,8 @@ public class DrawingTableBlockEntity extends BlockEntity implements ExtendedMenu
     public static final int DATA_WANDERED = 1;
     public static final int DATA_WANDER_BUDGET = 2;
     public static final int DATA_STATE = 3;
-    public static final int DATA_COUNT = 4;
+    public static final int DATA_ROLLED = 4;
+    public static final int DATA_COUNT = 5;
 
     private static final String ITEMS_TAG = "Items";
     private static final String BLUEPRINT_TAG = "Blueprint";
@@ -52,6 +54,7 @@ public class DrawingTableBlockEntity extends BlockEntity implements ExtendedMenu
 
     private String blueprintId = "";
     private TracingSession session;
+    private boolean rolled;
     private boolean ruined;
     private long sheetRevision;
 
@@ -63,6 +66,7 @@ public class DrawingTableBlockEntity extends BlockEntity implements ExtendedMenu
                 case DATA_WANDERED -> session == null ? 0 : session.wandered();
                 case DATA_WANDER_BUDGET -> session == null ? 0 : session.wanderBudget();
                 case DATA_STATE -> state().ordinal();
+                case DATA_ROLLED -> rolled ? 1 : 0;
                 default -> 0;
             };
         }
@@ -79,7 +83,42 @@ public class DrawingTableBlockEntity extends BlockEntity implements ExtendedMenu
 
     public DrawingTableBlockEntity(BlockPos pos, BlockState state) {
         super(BlueprintBlockEntities.DRAWING_TABLE.get(), pos, state);
-        container.addListener(changed -> setChanged());
+        rolled = state.getValue(DrawingTableBlock.PAPER) == DrawingTableBlock.Paper.ROLLED;
+        container.addListener(changed -> {
+            if (level != null && !hasPaper()) rolled = false;
+            setChanged();
+            syncSupplies();
+        });
+    }
+
+    public void insertRoll(ItemStack paper) {
+        rolled = true;
+        container.setItem(SLOT_PAPER, paper);
+    }
+
+    public void unroll() {
+        if (!rolled || !hasPaper()) return;
+        rolled = false;
+        syncSupplies();
+    }
+
+    public void syncSupplies() {
+        if (level == null || level.isClientSide || isRemoved()) {
+            return;
+        }
+        // Emptying the inventory during removal also fires the listener.
+        BlockState state = level.getBlockState(worldPosition);
+        if (!(state.getBlock() instanceof DrawingTableBlock)
+                || state.getValue(DrawingTableBlock.MODEL_TYPE) != DrawingTableBlock.ModelType.MAIN) {
+            return;
+        }
+        var paper = !hasPaper() ? DrawingTableBlock.Paper.NONE
+                : rolled ? DrawingTableBlock.Paper.ROLLED : DrawingTableBlock.Paper.FLAT;
+        BlockState updated = state.setValue(DrawingTableBlock.PAPER, paper)
+                .setValue(DrawingTableBlock.INK, hasInk());
+        if (updated != state) {
+            level.setBlock(worldPosition, updated, Block.UPDATE_CLIENTS);
+        }
     }
 
     @Override
@@ -90,11 +129,6 @@ public class DrawingTableBlockEntity extends BlockEntity implements ExtendedMenu
     @Override
     public AbstractContainerMenu createMenu(int id, Inventory inv, Player player) {
         return new DrawingTableMenu(id, inv, this, data);
-    }
-
-    @Override
-    public void saveExtraData(FriendlyByteBuf buf) {
-        buf.writeBlockPos(getBlockPos());
     }
 
     public SimpleContainer getContainer() {
@@ -178,6 +212,8 @@ public class DrawingTableBlockEntity extends BlockEntity implements ExtendedMenu
         if (outline == null) {
             return false;
         }
+        // The regular screen can resume a sheet left rolled by a Diegesis client.
+        unroll();
         if (session == null) {
             // The client and server quantize pixels independently, hence the extra tolerance here.
             session = outline.openSession(TracingRules.SERVER_TOLERANCE_PIXELS);

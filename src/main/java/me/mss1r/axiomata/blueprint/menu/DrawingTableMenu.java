@@ -25,7 +25,6 @@ import net.minecraft.world.inventory.ContainerData;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.minecraft.world.level.block.entity.BlockEntity;
 
 import java.util.function.Predicate;
 
@@ -44,9 +43,10 @@ public class DrawingTableMenu extends AbstractContainerMenu {
         this(id, playerInv, table.getContainer(), data, table.getBlockPos());
     }
 
-    public DrawingTableMenu(int id, Inventory playerInv, BlockPos pos) {
-        this(id, playerInv, containerAt(playerInv, pos),
-                new net.minecraft.world.inventory.SimpleContainerData(DrawingTableBlockEntity.DATA_COUNT), pos);
+    // The client gets the slots and counters from the menu. Only the server needs the block position.
+    public DrawingTableMenu(int id, Inventory playerInv) {
+        this(id, playerInv, new SimpleContainer(DrawingTableBlockEntity.SLOT_COUNT),
+                new net.minecraft.world.inventory.SimpleContainerData(DrawingTableBlockEntity.DATA_COUNT), null);
     }
 
     private DrawingTableMenu(int id, Inventory playerInv, SimpleContainer container, ContainerData data, BlockPos pos) {
@@ -91,23 +91,19 @@ public class DrawingTableMenu extends AbstractContainerMenu {
         }
     }
 
-    private static SimpleContainer containerAt(Inventory playerInv, BlockPos pos) {
-        BlockEntity blockEntity = playerInv.player.level().getBlockEntity(pos);
-        if (blockEntity instanceof DrawingTableBlockEntity table) {
-            return table.getContainer();
-        }
-        return new SimpleContainer(DrawingTableBlockEntity.SLOT_COUNT);
-    }
-
     public SimpleContainer getContainer() {
         return container;
     }
 
     public DrawingTableBlockEntity table() {
-        return level.getBlockEntity(tablePos) instanceof DrawingTableBlockEntity table ? table : null;
+        return tablePos != null && level.getBlockEntity(tablePos) instanceof DrawingTableBlockEntity table ? table : null;
     }
     public TracingState state() {
         return TracingState.byOrdinal(data.get(DrawingTableBlockEntity.DATA_STATE));
+    }
+
+    public boolean paperRolled() {
+        return data.get(DrawingTableBlockEntity.DATA_ROLLED) != 0;
     }
 
     public float coverage() {
@@ -172,7 +168,10 @@ public class DrawingTableMenu extends AbstractContainerMenu {
         if (player.level() != this.level) {
             return false;
         }
-        if (!(level.getBlockEntity(tablePos) instanceof DrawingTableBlockEntity)) {
+        if (tablePos == null) {
+            return level.isClientSide;
+        }
+        if (table() == null) {
             return false;
         }
         double dx = player.getX() - (tablePos.getX() + 0.5);

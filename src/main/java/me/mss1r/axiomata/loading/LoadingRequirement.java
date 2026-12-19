@@ -1,5 +1,7 @@
 package me.mss1r.axiomata.loading;
 
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 
 import java.util.Objects;
@@ -57,6 +59,18 @@ public record LoadingRequirement(Item item, int amount, ItemPolicy itemPolicy,
 
     public int durabilityCost() {
         return itemPolicy == ItemPolicy.DAMAGE_TOOL ? amount : 0;
+    }
+
+    public boolean tryConsume(Player player, InteractionHand hand) {
+        var stack = player.getItemInHand(hand);
+        if (!matches(stack.getItem())) return false;
+        if (player.isCreative()) return true;
+        if (stack.getCount() < requiredStackCount()) return false;
+        switch (itemPolicy) {
+            case CONSUME -> stack.shrink(amount);
+            case DAMAGE_TOOL -> LoadingTools.damageHeldItem(stack, durabilityCost(), player, hand);
+        }
+        return true;
     }
 
     public enum ItemPolicy {

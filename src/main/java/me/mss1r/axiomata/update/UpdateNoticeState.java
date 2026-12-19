@@ -9,7 +9,14 @@ import java.util.Optional;
 
 /** Loader-neutral formatting and once-per-launch state for update notices. */
 public final class UpdateNoticeState {
+    private final String prefix;
+    private final int projectId;
     private boolean finished;
+
+    public UpdateNoticeState(String modId, int projectId) {
+        this.prefix = "message." + modId + ".update.";
+        this.projectId = projectId;
+    }
 
     public boolean finished() {
         return finished;
@@ -20,14 +27,14 @@ public final class UpdateNoticeState {
         finished = true;
         if (!outdated || target == null) return Optional.empty();
 
-        Component link = Component.translatable("message.axiomata.update.open")
+        Component link = Component.translatable(prefix + "open")
                 .withStyle(style -> style.withColor(ChatFormatting.YELLOW).withUnderlined(true)
                         .withClickEvent(new ClickEvent(ClickEvent.Action.OPEN_URL, downloadUrl(url))));
-        return Optional.of(Component.translatable("message.axiomata.update.available", target)
+        return Optional.of(Component.translatable(prefix + "available", target)
                 .append(" ").append(link));
     }
 
-    private static String downloadUrl(String url) {
+    private String downloadUrl(String url) {
         if (url != null) {
             try {
                 URI uri = URI.create(url);
@@ -37,6 +44,6 @@ public final class UpdateNoticeState {
             } catch (IllegalArgumentException ignored) {
             }
         }
-        return "https://www.curseforge.com/projects/1713796";
+        return "https://www.curseforge.com/projects/" + projectId;
     }
 }

@@ -4,7 +4,7 @@ import me.mss1r.axiomata.blueprint.BlueprintModule;
 import me.mss1r.axiomata.ballistics.BallisticsModule;
 import me.mss1r.axiomata.collision.CollisionModule;
 import me.mss1r.axiomata.config.AxiomataClientConfig;
-import me.mss1r.axiomata.client.AxiomataUpdateNotifier;
+import me.mss1r.axiomata.client.UpdateNotifier;
 import dev.architectury.utils.Env;
 import dev.architectury.utils.EnvExecutor;
 import net.neoforged.bus.api.IEventBus;
@@ -26,6 +26,6 @@ public final class AxiomataBootstrap {
     }
 
     private static void initializeUpdateNotices() {
-        EnvExecutor.runInEnv(Env.CLIENT, () -> AxiomataUpdateNotifier::register);
+        EnvExecutor.runInEnv(Env.CLIENT, () -> () -> UpdateNotifier.register(Axiomata.MOD_ID, 1713796, AxiomataClientConfig::showUpdateNotice));
     }
 }

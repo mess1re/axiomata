@@ -19,7 +19,7 @@ class UpdateNoticeTest {
 
     @Test
     void waitsForTheResultAndShowsOnlyOneShortMessage() {
-        var notice = new AxiomataUpdateNotice();
+        var notice = new UpdateNotice("axiomata", 1713796);
         assertTrue(notice.take(new VersionChecker.CheckResult(
                 VersionChecker.Status.PENDING, null, null, null)).isEmpty());
         assertFalse(notice.finished());
@@ -38,25 +38,25 @@ class UpdateNoticeTest {
 
     @Test
     void stableUpdateAlsoGetsANotice() {
-        assertTrue(new AxiomataUpdateNotice().take(result(VersionChecker.Status.OUTDATED, PAGE)).isPresent());
+        assertTrue(new UpdateNotice("axiomata", 1713796).take(result(VersionChecker.Status.OUTDATED, PAGE)).isPresent());
     }
 
     @Test
     void failedCurrentAndAheadChecksStayQuiet() {
         for (var status : new VersionChecker.Status[] {VersionChecker.Status.FAILED,
                 VersionChecker.Status.UP_TO_DATE, VersionChecker.Status.AHEAD, VersionChecker.Status.BETA}) {
-            var notice = new AxiomataUpdateNotice();
+            var notice = new UpdateNotice("axiomata", 1713796);
             assertTrue(notice.take(result(status, PAGE)).isEmpty());
             assertTrue(notice.finished());
         }
-        assertTrue(new AxiomataUpdateNotice().take(new VersionChecker.CheckResult(
+        assertTrue(new UpdateNotice("axiomata", 1713796).take(new VersionChecker.CheckResult(
                 VersionChecker.Status.OUTDATED, null, Map.of(), PAGE)).isEmpty());
     }
 
     @Test
     void invalidLinksUseTheProjectPage() {
         for (String url : new String[] {"file:///etc/passwd", "javascript:alert(1)", "broken url"}) {
-            var message = new AxiomataUpdateNotice().take(result(VersionChecker.Status.OUTDATED, url)).orElseThrow();
+            var message = new UpdateNotice("axiomata", 1713796).take(result(VersionChecker.Status.OUTDATED, url)).orElseThrow();
             ClickEvent click = message.getSiblings().get(1).getStyle().getClickEvent();
             assertEquals("https://www.curseforge.com/projects/1713796", click.getValue());
         }

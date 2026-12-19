@@ -1,12 +1,10 @@
 {
   "textures": [
-    "axiomata:smoke_0",
-    "axiomata:smoke_1",
-    "axiomata:smoke_2",
-    "axiomata:smoke_3",
-    "axiomata:smoke_4",
-    "axiomata:smoke_5",
-    "axiomata:smoke_6",
-    "axiomata:smoke_7"
+    "axiomata:dust_0",
+    "axiomata:dust_1",
+    "axiomata:dust_2",
+    "axiomata:dust_3",
+    "axiomata:dust_4",
+    "axiomata:dust_5"
   ]
 }

@@ -1,5 +1,6 @@
 package me.mss1r.axiomata.ballistics;
 
+import me.mss1r.axiomata.ballistics.particle.BallisticParticles;
 import me.mss1r.axiomata.ballistics.impact.Fragmentation;
 import me.mss1r.axiomata.ballistics.impact.FragmentSample;
 import me.mss1r.axiomata.ballistics.impact.LayeredImpact;
@@ -75,7 +76,7 @@ public final class FragmentFlight {
         }
         CLOUDS.computeIfAbsent(level, ignored -> new ArrayList<>()).add(new Cloud(impacts, source, packets));
         var state = BuiltInRegistries.BLOCK.get(visualBlock).defaultBlockState();
-        var particle = new BlockParticleOption(BallisticsCommon.PARTICLES.FRAGMENT.get(), state);
+        var particle = new BlockParticleOption(BallisticParticles.FRAGMENT.get(), state);
         for (Packet packet : packets) {
             // A zero count sends one particle with this exact initial velocity, without Gaussian scatter.
             level.sendParticles(particle, at.x, at.y, at.z, 0,

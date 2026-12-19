@@ -1,5 +1,7 @@
 package me.mss1r.axiomata.ballistics;
 
+import me.mss1r.axiomata.ballistics.profile.ImpactMaterialProfile;
+import me.mss1r.axiomata.ballistics.profile.EntityMaterials;
 import me.mss1r.axiomata.ballistics.ProjectilePassThroughControl;
 import me.mss1r.axiomata.collision.CollidableStructure;
 import me.mss1r.axiomata.collision.StructureCollisionResolver;
@@ -118,7 +120,7 @@ public final class ProjectileSweep {
                 }
                 double padding = target instanceof ProjectileContactTarget && !(projectile instanceof BallisticProjectile)
                         ? 0 : hitboxPadding;
-                if (projectile instanceof BallisticProjectile shot && shot.canDeflect()) {
+                if (projectile instanceof BallisticProjectile) {
                     face = StructureCollisionResolver.clipSurface(structure, previousPos, end, padding).orElse(null);
                     if (face == null) continue;
                     hit = Optional.of(face.point());
@@ -151,12 +153,14 @@ public final class ProjectileSweep {
         return closestEntity == null ? null : new EntityHitResult(closestEntity, closestHit);
     }
 
-    static final class PartHit extends EntityHitResult {
-        final StructureCollisionResolver.SurfaceHit face;
+    public static final class PartHit extends EntityHitResult {
+        public final StructureCollisionResolver.SurfaceHit face;
+        public final ImpactMaterialProfile material;
 
         PartHit(Entity entity, StructureCollisionResolver.SurfaceHit face) {
             super(entity, face.point());
             this.face = face;
+            this.material = EntityMaterials.resolve(entity, face.group(), face.point());
         }
     }
 

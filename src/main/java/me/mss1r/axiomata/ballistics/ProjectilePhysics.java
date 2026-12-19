@@ -21,6 +21,14 @@ import java.util.List;
 /** Passage and impulse are physical; work-to-HP here is used only for secondary fragments and pressure. */
 public final class ProjectilePhysics {
     private ProjectilePhysics() {}
+    public static Vec3 ricochet(Vec3 movement, Vec3 normal, double grazing, double slide, double rebound) {
+        double inward = -movement.dot(normal);
+        // Ignore tiny hops so a spent shot doesn't buzz along the ground.
+        if (inward * rebound < .045 || inward > movement.length() * grazing) return Vec3.ZERO;
+        Vec3 result = movement.scale(slide).add(normal.scale(inward * (slide + rebound)));
+        return result.lengthSqr() < .04 ? Vec3.ZERO : result;
+    }
+
     public record Hit(double exitSpeedMps, boolean passedThrough, double workJ,
                       Vec3 targetVelocityMps, Vec3 exitPosition, boolean embedded, boolean stoppedAtArmor) {
         public Hit(double speed, boolean passed, double work, Vec3 motion, Vec3 exit, boolean embedded) {

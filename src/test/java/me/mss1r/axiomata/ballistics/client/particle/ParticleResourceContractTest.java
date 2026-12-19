@@ -1,27 +1,32 @@
 package me.mss1r.axiomata.ballistics.client.particle;
 
 import com.google.gson.JsonParser;
-import me.mss1r.axiomata.ballistics.particle.ParticleSet;
 import org.junit.jupiter.api.Test;
 
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
-import java.util.Arrays;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 class ParticleResourceContractTest {
     @Test
-    void internalFlashDoesNotBecomeARequiredConsumerParticleId() {
-        assertFalse(Arrays.stream(ParticleSet.class.getFields()).anyMatch(field -> field.getName().equals("MUZZLE_CORE")));
-    }
-
-    @Test
-    void libraryOwnsTheFlashSpriteDefinition() throws Exception {
-        try (var input = getClass().getResourceAsStream("/assets/axiomata/particles/muzzle_core.json")) {
-            assertNotNull(input);
-            var definition = JsonParser.parseReader(new InputStreamReader(input, StandardCharsets.UTF_8)).getAsJsonObject();
-            assertEquals("minecraft:flash", definition.getAsJsonArray("textures").get(0).getAsString());
+    void cloudSprites() throws Exception {
+        for (String id : new String[]{"smoke", "smoke_burst", "muzzle_plume", "volley_smoke", "impact_dust", "ricochet_dust"}) {
+            try (var stream = getClass().getResourceAsStream("/assets/axiomata/particles/" + id + ".json")) {
+                assertNotNull(stream, id);
+                var sprites = JsonParser.parseReader(new InputStreamReader(stream, StandardCharsets.UTF_8))
+                        .getAsJsonObject().getAsJsonArray("textures");
+                int last = switch (id) {
+                    case "impact_dust", "ricochet_dust" -> ImpactCloud.SPARK;
+                    case "muzzle_plume" -> 6;
+                    default -> 5;
+                };
+                assertEquals(last + 1, sprites.size(), id);
+                for (var sprite : sprites) {
+                    String path = sprite.getAsString().replace("axiomata:", "/assets/axiomata/textures/particle/") + ".png";
+                    assertNotNull(getClass().getResource(path), path);
+                }
+            }
         }
     }
 }

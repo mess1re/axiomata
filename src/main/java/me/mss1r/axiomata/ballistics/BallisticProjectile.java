@@ -198,6 +198,16 @@ public abstract class BallisticProjectile extends ThrowableItemProjectile {
     @Override
     protected void onHit(HitResult hitResult) {
         if (hitResult instanceof EntityHitResult contact) {
+            // A vanilla entity hit has no part information. Supplemental sweeps already carry it.
+            if (!level().isClientSide && !(contact instanceof ProjectileSweep.PartHit)
+                    && contact.getEntity() instanceof CollidableStructure structure && !structure.collisionGroups().isEmpty()) {
+                var face = StructureCollisionResolver.clipSurface(structure, segmentStart, segmentEnd,
+                        getSupplementalEntitySweepPadding()).orElse(null);
+                if (face != null) {
+                    contact = new ProjectileSweep.PartHit(contact.getEntity(), face);
+                    hitResult = contact;
+                }
+            }
             if (deflectStructure(contact)) return;
             damageStructure(contact);
             hitEntityThisTick = true;
@@ -649,13 +659,9 @@ public abstract class BallisticProjectile extends ThrowableItemProjectile {
         Vec3 normal;
         ImpactMaterialProfile material;
         if (target instanceof CollidableStructure structure && !structure.collisionGroups().isEmpty()) {
-            var face = hit instanceof ProjectileSweep.PartHit part ? part.face
-                    : StructureCollisionResolver.clipSurface(structure, segmentStart, segmentEnd,
-                            getSupplementalEntitySweepPadding()).orElse(null);
-            if (face == null || face.normal().lengthSqr() < .99) return false;
-            material = EntityMaterials.resolve(target, face.group(), face.point());
-            point = face.point();
-            normal = face.normal();
+            if (!(hit instanceof ProjectileSweep.PartHit part) || part.face.normal().lengthSqr() < .99) return false;
+            material = part.material;
+            normal = part.face.normal();
         } else {
             material = EntityMaterials.assigned(target, "");
             if (material == null) return false;

@@ -1,12 +1,12 @@
 package me.mss1r.axiomata.fabric;
 
+import me.mss1r.axiomata.config.AxiomataClientConfig;
+import me.mss1r.axiomata.client.UpdateNotifier;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import dev.architectury.registry.menu.MenuRegistry;
 import me.mss1r.axiomata.Axiomata;
 import me.mss1r.axiomata.ResourceIds;
-import me.mss1r.axiomata.ballistics.BallisticsCommon;
 import me.mss1r.axiomata.ballistics.client.ParticleProviders;
-import me.mss1r.axiomata.ballistics.client.particle.MuzzleCoreParticle;
 import me.mss1r.axiomata.blueprint.client.events.BlueprintPlacementPreview;
 import me.mss1r.axiomata.blueprint.client.renderer.ConstructionHighlightRenderType;
 import me.mss1r.axiomata.blueprint.client.screen.BlueprintUseScreen;
@@ -19,20 +19,20 @@ import me.mss1r.axiomata.collision.system.StructureCollisionSystem;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.blockrenderlayer.v1.BlockRenderLayerMap;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientEntityEvents;
-import net.fabricmc.fabric.api.client.particle.v1.ParticleFactoryRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.CoreShaderRegistrationCallback;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
 import net.minecraft.client.renderer.RenderType;
 
 public final class AxiomataFabricClient implements ClientModInitializer {
     @Override public void onInitializeClient() {
-        me.mss1r.axiomata.client.AxiomataUpdateNotifier.register();
+        UpdateNotifier.register("axiomata", 1713796,
+                "https://raw.githubusercontent.com/mess1re/axiomata/main/updates/fabric.json",
+                AxiomataClientConfig::showUpdateNotice);
         BlockRenderLayerMap.INSTANCE.putBlock(BlueprintBlocks.DRAWING_TABLE.get(), RenderType.cutout());
         DrawingTableScreen.registerWorldView();
         MenuRegistry.registerScreenFactory(BlueprintMenus.DRAWING_TABLE_MENU.get(), DrawingTableScreen::new);
         MenuRegistry.registerScreenFactory(BlueprintMenus.BLUEPRINT_USE_MENU.get(), BlueprintUseScreen::new);
-        ParticleProviders.register(BallisticsCommon.PARTICLES);
-        ParticleFactoryRegistry.getInstance().register(BallisticsCommon.MUZZLE_CORE.get(), MuzzleCoreParticle.Provider::new);
+        ParticleProviders.register();
         CoreShaderRegistrationCallback.EVENT.register(context -> context.register(
                 ResourceIds.id(Axiomata.MOD_ID, "construction_highlight"), DefaultVertexFormat.NEW_ENTITY,
                 ConstructionHighlightRenderType::setShader));

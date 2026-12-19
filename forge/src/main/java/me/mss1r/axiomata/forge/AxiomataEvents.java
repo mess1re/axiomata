@@ -8,7 +8,6 @@ import net.minecraftforge.client.event.RenderLevelStageEvent;
 import net.minecraftforge.client.event.RegisterParticleProvidersEvent;
 import dev.architectury.utils.Env;
 import dev.architectury.utils.EnvExecutor;
-import me.mss1r.axiomata.ballistics.BallisticsModule;
 import me.mss1r.axiomata.ballistics.ProjectilePassThroughControl;
 import me.mss1r.axiomata.ballistics.ProjectilePassageHandler;
 import net.minecraft.server.level.ServerPlayer;
@@ -49,9 +48,7 @@ public final class AxiomataEvents {
             gameBus.addListener(Client::render);
         }
         static void particles(RegisterParticleProvidersEvent event) {
-            me.mss1r.axiomata.ballistics.client.ParticleProviders.register(event, BallisticsModule.PARTICLES);
-            event.registerSpriteSet(BallisticsModule.MUZZLE_CORE.get(),
-                me.mss1r.axiomata.ballistics.client.particle.MuzzleCoreParticle.Provider::new);
+            me.mss1r.axiomata.ballistics.client.ParticleProviders.register(event);
         }
         static void render(RenderLevelStageEvent event) {
             me.mss1r.axiomata.blueprint.client.events.BlueprintClientGameEvents.onRenderLevelStage(event);

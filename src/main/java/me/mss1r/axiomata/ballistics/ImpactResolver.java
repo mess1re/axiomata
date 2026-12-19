@@ -1,11 +1,10 @@
 package me.mss1r.axiomata.ballistics;
 
+import me.mss1r.axiomata.ballistics.particle.BallisticParticles;
 import me.mss1r.axiomata.ballistics.profile.ProjectilePhysicsProfile;
 import me.mss1r.axiomata.ballistics.profile.BlockMaterialProfile;
 import me.mss1r.axiomata.ballistics.profile.BlockMaterialCatalog;
 import me.mss1r.axiomata.ballistics.profile.ImpactMaterialProfile;
-import me.mss1r.axiomata.ballistics.impact.Fragmentation;
-import me.mss1r.axiomata.ballistics.particle.ParticleSet;
 import me.mss1r.axiomata.ballistics.damage.StructuralDamageSystem;
 import me.mss1r.axiomata.collision.OrientedBox;
 import me.mss1r.axiomata.collision.OrientedBoxCollider;
@@ -96,7 +95,6 @@ public final class ImpactResolver implements ImpactResults {
         boolean projectileProof(BlockState state);
         ProtectedBlockAccess blocks();
         DebrisPhysics debris();
-        ParticleSet particles();
     }
 
     private final Environment environment;
@@ -551,7 +549,7 @@ public final class ImpactResolver implements ImpactResults {
         Vec3 out = outward.lengthSqr() > 1.0E-8D ? outward.normalize() : new Vec3(0.0D, 1.0D, 0.0D);
         int count = Mth.clamp((int) Math.round(LEAST_FRAGMENTS + FRAGMENTS_PER_BLOCK * (broke + Math.min(1.0D,
                 blocksWorth))), LEAST_FRAGMENTS, MOST_FRAGMENTS);
-        BlockParticleOption fragment = new BlockParticleOption(environment.particles().FRAGMENT.get(), struck);
+        BlockParticleOption fragment = new BlockParticleOption(BallisticParticles.FRAGMENT.get(), struck);
         RandomSource random = level.random;
         // The burst and dust radius grows with impact energy.
         double reach = 0.4D + 0.25D * Math.sqrt(count);

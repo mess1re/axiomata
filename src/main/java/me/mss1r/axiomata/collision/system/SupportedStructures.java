@@ -38,14 +38,12 @@ final class SupportedStructures {
     List<CollidableStructure> loads() { return loads; }
 
     private void collect(CollidableStructure parent) {
-        AABB bounds = StructureCollisionResolver.worldBounds(parent, StructureGeometry.solid(parent));
+        var solid = StructureGeometry.solid(parent);
+        AABB bounds = StructureCollisionResolver.worldBounds(parent, solid);
         if (bounds == null) return;
         for (CollidableStructure candidate : StructureCollisionRegistry.structuresNear(rootEntity, bounds.inflate(.03D), .03D)) {
-            if (members.contains(candidate) || ignored.test(candidate) || !(candidate instanceof Entity entity)
-                    || !entity.isAlive() || entity.noPhysics || entity.isPassenger() || entity.getDeltaMovement().y > 1.0E-4D) continue;
-            if (StructureCollisionResolver.supportingGroup(parent.collisionTransform(), StructureGeometry.solid(parent),
-                    candidate.collisionTransform(), StructureGeometry.supportContact(candidate), .03D) == null) continue;
-            if (StructureTerrainCollision.isSupportedByWorld((Entity & CollidableStructure) entity, .03D)) continue;
+            if (members.contains(candidate) || ignored.test(candidate)
+                    || !StructureTerrainCollision.carries(parent, solid, candidate)) continue;
             members.add(candidate);
             loads.add(candidate);
             StructureTransform transform = candidate.collisionTransform();

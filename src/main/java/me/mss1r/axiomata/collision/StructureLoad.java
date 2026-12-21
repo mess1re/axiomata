@@ -4,6 +4,7 @@ import com.mojang.serialization.Codec;
 import dev.architectury.event.events.common.LifecycleEvent;
 import dev.architectury.registry.ReloadListenerRegistry;
 import me.mss1r.axiomata.ResourceIds;
+import me.mss1r.axiomata.collision.system.StructureTerrainCollision;
 import me.mss1r.axiomata.data.profile.JsonProfileReloadListener;
 import me.mss1r.axiomata.data.profile.ProfileCatalog;
 import net.minecraft.server.packs.PackType;
@@ -44,10 +45,8 @@ public final class StructureLoad {
             var bounds = StructureCollisionResolver.worldBounds(structure, solid);
             if (bounds == null) continue;
             for (var candidate : StructureCollisionRegistry.structuresNear(parent, bounds.inflate(.03), .03)) {
-                if (!(candidate instanceof Entity load) || seen.contains(load) || !load.isAlive()
-                        || load.isPassenger() || load.noPhysics) continue;
-                if (StructureCollisionResolver.supportingGroup(structure.collisionTransform(), solid,
-                        candidate.collisionTransform(), StructureGeometry.supportContact(candidate), .03) != null) {
+                if (candidate instanceof Entity load && !seen.contains(load)
+                        && StructureTerrainCollision.carries(structure, solid, candidate)) {
                     seen.add(load);
                     queue.add(load);
                 }

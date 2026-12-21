@@ -308,6 +308,15 @@ public final class StructureTerrainCollision {
         return allowed;
     }
 
+    /** A wheel near a deck can still rest on the shore. Count only loads the deck would carry. */
+    public static boolean carries(CollidableStructure parent, List<CollisionGroup> solid, CollidableStructure load) {
+        if (!(load instanceof Entity entity) || !entity.isAlive() || entity.noPhysics
+                || entity.isPassenger() || entity.getDeltaMovement().y > 1.0E-4D) return false;
+        return StructureCollisionResolver.supportingGroup(parent.collisionTransform(), solid,
+                load.collisionTransform(), StructureGeometry.supportContact(load), .03D) != null
+                && !isSupportedByWorld((Entity & CollidableStructure) entity, .03D);
+    }
+
     static <T extends Entity & CollidableStructure> boolean isSupportedByWorld(
             T structure, double reach) {
         List<CollisionGroup> groups = StructureGeometry.supportContact(structure);

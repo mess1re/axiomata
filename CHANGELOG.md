@@ -2,6 +2,8 @@
 
 ## 0.1.0-beta.11
 
+Use Axiomata beta.11 with Siegeworks beta.12. Siegeworks beta.11 requires Axiomata beta.10.
+
 ### Added
 
 - Optional Diegesis integration for the drawing table.
@@ -20,6 +22,11 @@
 
 ### Fixed
 
+- Drawing tables keep unfinished drawings when a blueprint is disabled.
+- Construction previews update when a player gains or loses permission to build.
+- Protected blocks now ignore projectile callbacks and fire from denied hits.
+- Drawing tables refresh their plans on data pack reload and hide disabled blueprints.
+- Grounded structures no longer count against a nearby platform's load limit.
 - Blueprint placement sometimes failed when the menu closed.
 - Players lost momentum when jumping off moving structures.
 - Hits on block edges left misaligned craters.

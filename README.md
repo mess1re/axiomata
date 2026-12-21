@@ -2,6 +2,14 @@
   <img src="src/main/resources/axiomata.png" alt="Axiomata" width="192">
 </p>
 
+<p align="center">
+  <a href="https://www.curseforge.com/minecraft/mc-mods/axiomata"><img alt="CurseForge downloads" src="https://img.shields.io/curseforge/dt/1713796?style=flat&amp;logo=curseforge&amp;logoColor=white&amp;label=CurseForge&amp;color=e86330"></a>
+  <a href="https://modrinth.com/mod/axiomata"><img alt="Modrinth downloads" src="https://img.shields.io/modrinth/dt/VHAvNpmA?style=flat&amp;logo=modrinth&amp;logoColor=white&amp;label=Modrinth&amp;color=16864b"></a>
+  <a href="https://github.com/mess1re/axiomata/wiki"><img alt="Wiki" src="https://img.shields.io/badge/Wiki-Documentation-96703e?style=flat&amp;logo=readthedocs&amp;logoColor=white"></a>
+  <a href="CHANGELOG.md"><img alt="Changelog" src="https://img.shields.io/badge/GitHub-Changelog-486890?style=flat&amp;logo=github&amp;logoColor=white"></a>
+  <a href="CONTRIBUTING.md"><img alt="Contributing" src="https://img.shields.io/badge/GitHub-Contributing-775491?style=flat&amp;logo=github&amp;logoColor=white"></a>
+</p>
+
 # Axiomata
 
 Axiomata provides the foundation for complex objects that players build and interact with directly
@@ -22,16 +30,6 @@ Fabric also requires **Fabric API** and **Forge Config API Port**.
 
 With **Diegesis** installed, you can browse plans, unroll paper and draw directly on
 the drawing table. Otherwise, the table opens its usual menu.
-
-[Updating an existing world](docs/UPGRADING.md) · [Changelog](CHANGELOG.md)
-
-## For mod developers
-
-- [Developer integration](https://github.com/mess1re/axiomata/wiki/Developer-Integration)
-- [Collision API](https://github.com/mess1re/axiomata/wiki/Collision-API)
-- [Ballistics](https://github.com/mess1re/axiomata/wiki/Ballistics)
-- [Assigning construction stages in Blockbench](tools/blockbench/README.md)
-- [Contributing to Axiomata](CONTRIBUTING.md)
 
 ## License
 

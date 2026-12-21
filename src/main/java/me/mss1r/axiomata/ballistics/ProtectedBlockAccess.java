@@ -74,15 +74,24 @@ public final class ProtectedBlockAccess {
 
     /** Fire is a placement, so it also has to pass the claim mod's placement event. */
     public boolean placeFire(ServerLevel level, BlockPos pos, @Nullable Player breaker) {
+        return placeFire(level, pos, breaker, null);
+    }
+
+    boolean placeFire(ServerLevel level, BlockPos pos, @Nullable Player breaker, @Nullable ImpactSource source) {
         BlockState previous = level.getBlockState(pos);
         BlockState fire = Blocks.FIRE.defaultBlockState();
-        return previous.isAir() && fire.canSurvive(level, pos) && placeBlock(level, pos, fire, breaker);
+        return previous.isAir() && fire.canSurvive(level, pos) && placeBlock(level, pos, fire, breaker, source);
     }
 
     public boolean placeBlock(ServerLevel level, BlockPos pos, BlockState placed, @Nullable Player breaker) {
+        return placeBlock(level, pos, placed, breaker, null);
+    }
+
+    private boolean placeBlock(ServerLevel level, BlockPos pos, BlockState placed, @Nullable Player breaker,
+                               @Nullable ImpactSource source) {
         BlockState previous = level.getBlockState(pos);
-        if (!mayDamage(level, pos, previous, breaker)
-                || !mayDamage(level, pos.below(), level.getBlockState(pos.below()), breaker)) {
+        if (!mayDamage(level, pos, previous, breaker, source, null)
+                || !mayDamage(level, pos.below(), level.getBlockState(pos.below()), breaker, source, null)) {
             return false;
         }
         if (policy.get() == Policy.EVERYWHERE) {

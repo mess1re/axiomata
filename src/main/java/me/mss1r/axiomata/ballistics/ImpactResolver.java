@@ -21,6 +21,7 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.HitResult;
 import org.jetbrains.annotations.Nullable;
@@ -473,13 +474,20 @@ public final class ImpactResolver implements ImpactResults {
         int reach = Mth.ceil(radius) + 1;
         List<Target> targets = new ArrayList<>();
         List<Target> around = new ArrayList<>();
+        Set<BlockPos> barriers = new HashSet<>();
         for (BlockPos pos : BlockPos.betweenClosed(corePos.offset(-reach, -reach, -reach),
                 corePos.offset(reach, reach, reach))) {
             BlockState state = level.getBlockState(pos);
-            if (state.isAir() || environment.materials().resistance(state) > hardness) {
+            if (state.isAir()) continue;
+            if (environment.materials().resistance(state) > hardness) {
+                if (axis != null) barriers.add(pos.immutable());
                 continue;
             }
             Material material = material(level, pos, state);
+            if (material == null && axis != null) {
+                barriers.add(pos.immutable());
+                continue;
+            }
             Vec3 offset = Vec3.atCenterOf(pos).subtract(center);
             double distance = offset.length();
             boolean inCrater = axis == null
@@ -489,9 +497,16 @@ public final class ImpactResolver implements ImpactResults {
             if (material != null && distance <= radius) {
                 double climb = Math.max(0.0D, -offset.y) * upward;
                 double lift = material.drag() * DENSITY_PER_DRAG * material.volume() * GRAVITY * climb;
-                (inCrater ? targets : around).add(new Target(pos.immutable(), material.breakEnergy(), lift, distance,
-                        environment.blocks().mayDamage(level, pos, state, breaker, sourceOf(ejecta), null)));
+                boolean allowed = environment.blocks().mayDamage(level, pos, state, breaker, sourceOf(ejecta), null);
+                if (axis != null && !allowed) barriers.add(pos.immutable());
+                (inCrater ? targets : around).add(new Target(pos.immutable(), material.breakEnergy(), lift, distance, allowed));
             }
+        }
+        // Skipping obsidian alone still lets cracks jump through it to the next layer.
+        if (!barriers.isEmpty()) {
+            Vec3 front = center.add(outward.scale(1.0E-5D));
+            targets.removeIf(target -> shielded(level, front, target, barriers));
+            around.removeIf(target -> shielded(level, front, target, barriers));
         }
         targets.sort(Comparator.comparingDouble(Target::distance));
         BlockState struck = targets.isEmpty() ? null : level.getBlockState(targets.get(0).pos());
@@ -566,6 +581,16 @@ public final class ImpactResolver implements ImpactResults {
             double speed = FRAGMENT_SPEED * (0.5D + random.nextDouble());
             level.sendParticles(fragment, from.x, from.y, from.z, 0, way.x, way.y, way.z, speed);
         }
+    }
+
+    private static boolean shielded(BlockGetter level, Vec3 from, Target target, Set<BlockPos> barriers) {
+        if (!target.mayBreak()) return false;
+        Vec3 to = Vec3.atCenterOf(target.pos());
+        return BlockGetter.traverseBlocks(from, to, barriers, (blocked, pos) -> {
+            if (!blocked.contains(pos)) return null;
+            var shape = level.getBlockState(pos).getCollisionShape(level, pos);
+            return shape.clip(from, to, pos) == null ? null : Boolean.TRUE;
+        }, ignored -> Boolean.FALSE);
     }
 
     /** True if the block at {@code offset} from the entry point lies in the channel. */
@@ -758,9 +783,19 @@ public final class ImpactResolver implements ImpactResults {
         return best;
     }
 
+    boolean allowsBlockHit(ServerLevel level, BlockHitResult hit, @Nullable Player breaker, ImpactSource source) {
+        var pos = hit.getBlockPos();
+        return environment.blocks().mayDamage(level, pos, level.getBlockState(pos), breaker, source, null);
+    }
+
     /** Sets fire around where an incendiary stopped. */
     public void ignite(ServerLevel level, Vec3 center, ProjectilePhysicsProfile.Fire fire,
                                @Nullable Player breaker) {
+        ignite(level, center, fire, breaker, null);
+    }
+
+    void ignite(ServerLevel level, Vec3 center, ProjectilePhysicsProfile.Fire fire,
+                @Nullable Player breaker, @Nullable ImpactSource source) {
         if (fire.radius() <= 0.0D || fire.chance() <= 0.0D) {
             return;
         }
@@ -775,7 +810,7 @@ public final class ImpactResolver implements ImpactResults {
             }
             double chance = fire.chance() * (1.0D - 0.75D * distance / fire.radius());
             if (random.nextDouble() < chance) {
-                environment.blocks().placeFire(level, pos, breaker);
+                environment.blocks().placeFire(level, pos, breaker, source);
             }
         }
     }

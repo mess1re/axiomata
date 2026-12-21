@@ -209,7 +209,7 @@ public abstract class BallisticProjectile extends ThrowableItemProjectile {
                 }
             }
             if (deflectStructure(contact)) return;
-            damageStructure(contact);
+            damageNonLivingTarget(contact);
             hitEntityThisTick = true;
         }
         super.onHit(hitResult);
@@ -456,7 +456,7 @@ public abstract class BallisticProjectile extends ThrowableItemProjectile {
 
         hitEntityThisTick = true;
         if (deflectStructure(hit)) return true;
-        damageStructure(hit);
+        damageNonLivingTarget(hit);
         onHitEntity(hit);
         return true;
     }
@@ -471,7 +471,13 @@ public abstract class BallisticProjectile extends ThrowableItemProjectile {
 
     @Override
     protected void onHitBlock(BlockHitResult blockHitResult) {
-        super.onHitBlock(blockHitResult);
+        notifyHitBlock(blockHitResult);
+    }
+
+    private void notifyHitBlock(BlockHitResult hit) {
+        // Some blocks shatter or ignite inside the vanilla callback, before penetration is resolved.
+        if (level() instanceof ServerLevel server && !impacts().allowsBlockHit(server, hit, breaker(), ImpactSource.of(this))) return;
+        super.onHitBlock(hit);
     }
 
     public double getBaseDamage() { return baseDamage; }
@@ -544,8 +550,7 @@ public abstract class BallisticProjectile extends ThrowableItemProjectile {
     protected ImpactResults.Drive driveInto(ServerLevel level, BlockHitResult hit, double maxDistance) {
         Vec3 velocity = getDeltaMovement();
         double speed = velocity.length();
-        BlockState struck = level.getBlockState(hit.getBlockPos());
-        struck.onProjectileHit(level, struck, hit, this);
+        notifyHitBlock(hit);
         if (!blockAuthorityEnabled || speed < 1.0E-6D) {
             craterMouth = hit.getLocation();
             craterFace = Vec3.atLowerCornerOf(hit.getDirection().getNormal());
@@ -605,7 +610,7 @@ public abstract class BallisticProjectile extends ThrowableItemProjectile {
             if (blockAuthorityEnabled) impacts().blast(level, at, outward, gasEnergy, breaker, ImpactSource.of(this));
             ProjectileBlastResolver.applyBlast(level, at, ImpactSource.of(this), physics, speed);
         }
-        if (blockAuthorityEnabled) impacts().ignite(level, at, fire, breaker);
+        if (blockAuthorityEnabled) impacts().ignite(level, at, fire, breaker, ImpactSource.of(this));
         if (fire.radius() > 0 && fire.burnSeconds() > 0) {
             var source = ImpactSource.of(this);
             for (LivingEntity target : level.getEntitiesOfClass(LivingEntity.class,
@@ -684,11 +689,10 @@ public abstract class BallisticProjectile extends ThrowableItemProjectile {
         return true;
     }
 
-    private void damageStructure(EntityHitResult hit) {
+    private void damageNonLivingTarget(EntityHitResult hit) {
         Entity target = hit.getEntity();
         if (level().isClientSide || livingTarget(target) != null || !mayHitTarget(target) || hasHitTarget(target)) return;
-        if (!(target instanceof ProjectileContactTarget) && !(target instanceof CollidableStructure)
-                && EntityMaterials.assigned(target, "") == null) return;
+        // The sweep already checked whether this entity can be hit. A material only decides how the shot bounces.
         double speed = getDeltaMovement().length() * TICKS_PER_SECOND;
         if (!(speed > 0)) return;
         var direct = getPhysicsProfile().directHit();

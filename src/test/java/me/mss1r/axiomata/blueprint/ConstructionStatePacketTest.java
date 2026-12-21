@@ -11,7 +11,7 @@ import org.junit.jupiter.api.Test;
 class ConstructionStatePacketTest {
     @Test
     void aBuildReachesTheClientAsItStands() {
-        var sent = new S2CConstructionStatePacket(42, new ConstructionStatus("example:cart", 2, 5, 12, false));
+        var sent = new S2CConstructionStatePacket(42, new ConstructionStatus("example:cart", 2, 5, 12, false), true);
         FriendlyByteBuf buffer = new FriendlyByteBuf(Unpooled.buffer());
         S2CConstructionStatePacket.encode(sent, buffer);
         assertEquals(sent, S2CConstructionStatePacket.decode(buffer));

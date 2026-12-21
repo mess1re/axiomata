@@ -16,11 +16,11 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 
 // Sent when a build comes into a player's view and whenever its progress changes.
 //? if <1.21 {
-/*public record S2CConstructionStatePacket(int entityId, ConstructionStatus status) {
+/*public record S2CConstructionStatePacket(int entityId, ConstructionStatus status, boolean mayWork) {
 *///?} else {
-public record S2CConstructionStatePacket(int entityId, ConstructionStatus status) implements CustomPacketPayload {
+public record S2CConstructionStatePacket(int entityId, ConstructionStatus status, boolean mayWork) implements CustomPacketPayload {
     public static final Type<S2CConstructionStatePacket> TYPE = new Type<>(
-            ResourceIds.id(BlueprintCommon.MOD_ID, "construction_state"));
+            ResourceIds.id(BlueprintCommon.MOD_ID, "construction_state_v2"));
     public static final StreamCodec<RegistryFriendlyByteBuf, S2CConstructionStatePacket> STREAM_CODEC =
             StreamCodec.ofMember(S2CConstructionStatePacket::write, S2CConstructionStatePacket::decode);
 
@@ -42,12 +42,13 @@ public record S2CConstructionStatePacket(int entityId, ConstructionStatus status
         buffer.writeVarInt(packet.status.hits());
         buffer.writeVarInt(packet.status.stageHits());
         buffer.writeBoolean(packet.status.complete());
+        buffer.writeBoolean(packet.mayWork);
     }
 
     public static S2CConstructionStatePacket decode(FriendlyByteBuf buffer) {
         return new S2CConstructionStatePacket(buffer.readVarInt(), new ConstructionStatus(
                 buffer.readUtf(MAX_ID_LENGTH), buffer.readVarInt(), buffer.readVarInt(), buffer.readVarInt(),
-                buffer.readBoolean()));
+                buffer.readBoolean()), buffer.readBoolean());
     }
 
     public static void handle(S2CConstructionStatePacket packet, NetworkManager.PacketContext context) {
@@ -55,7 +56,7 @@ public record S2CConstructionStatePacket(int entityId, ConstructionStatus status
             var level = context.getPlayer() == null ? null : context.getPlayer().level();
             var entity = level == null ? null : level.getEntity(packet.entityId);
             if (entity != null) {
-                ConstructionStateSync.receive(entity, packet.status);
+                ConstructionStateSync.receive(entity, packet);
             }
         }));
     }

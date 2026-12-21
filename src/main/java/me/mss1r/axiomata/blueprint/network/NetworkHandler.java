@@ -8,9 +8,7 @@ import me.mss1r.axiomata.ResourceIds;
 import me.mss1r.axiomata.blueprint.BlueprintCommon;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.entity.Entity;
 //? if >=1.21 {
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 //?}
@@ -31,7 +29,7 @@ public final class NetworkHandler {
     private static final ResourceLocation TRACING_STATE = id("tracing_state");
     private static final ResourceLocation OUTLINE_INDEX = id("outline_index");
     private static final ResourceLocation TAKE_TABLE_RESULT = id("take_table_result");
-    private static final ResourceLocation CONSTRUCTION_STATE = id("construction_state");
+    private static final ResourceLocation CONSTRUCTION_STATE = id("construction_state_v2");
     *///?}
 
     private NetworkHandler() {
@@ -144,21 +142,6 @@ public final class NetworkHandler {
         NetworkManager.sendToPlayer(player, encodeForClient(packet, buffer), buffer);
         *///?} else {
         NetworkManager.sendToPlayer(player, (CustomPacketPayload) packet);
-        //?}
-    }
-
-    /** Sends to every player that has the entity in view. */
-    public static void sendToTracking(Entity entity, Object packet) {
-        if (!(entity.level() instanceof ServerLevel level)) {
-            return;
-        }
-        //? if <1.21 {
-        /*FriendlyByteBuf buffer = new FriendlyByteBuf(Unpooled.buffer());
-        ResourceLocation id = encodeForClient(packet, buffer);
-        level.getChunkSource().broadcast(entity, NetworkManager.toPacket(NetworkManager.s2c(), id, buffer));
-        *///?} else {
-        level.getChunkSource().broadcast(entity,
-                NetworkManager.toPacket(NetworkManager.s2c(), (CustomPacketPayload) packet, level.registryAccess()));
         //?}
     }
 

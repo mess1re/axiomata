@@ -6,6 +6,7 @@ import me.mss1r.axiomata.blueprint.tracing.TracingRules;
 import me.mss1r.axiomata.blueprint.tracing.TracingSession;
 import me.mss1r.axiomata.blueprint.tracing.TracingState;
 import me.mss1r.axiomata.blueprint.api.definition.BlueprintDefinitions;
+import me.mss1r.axiomata.blueprint.config.BlueprintServerConfig;
 import me.mss1r.axiomata.blueprint.menu.DrawingTableMenu;
 import me.mss1r.axiomata.blueprint.block.DrawingTableBlock;
 import net.minecraft.world.level.block.Block;
@@ -57,12 +58,13 @@ public class DrawingTableBlockEntity extends BlockEntity implements MenuProvider
     private boolean rolled;
     private boolean ruined;
     private long sheetRevision;
+    private long inkRevision;
 
     private final ContainerData data = new ContainerData() {
         @Override
         public int get(int index) {
             return switch (index) {
-                case DATA_COVERAGE -> Math.round(coverage() * 1000.0F);
+                case DATA_COVERAGE -> hasWorkInProgress() ? Math.max(1, Math.round(coverage() * 1000.0F)) : 0;
                 case DATA_WANDERED -> session == null ? 0 : session.wandered();
                 case DATA_WANDER_BUDGET -> session == null ? 0 : session.wanderBudget();
                 case DATA_STATE -> state().ordinal();
@@ -151,7 +153,9 @@ public class DrawingTableBlockEntity extends BlockEntity implements MenuProvider
     }
 
     public BlueprintOutline outline() {
-        return blueprintId.isEmpty() ? null : OutlineRepository.get(outlineId(blueprintId));
+        if (blueprintId.isEmpty() || BlueprintServerConfig.disabled(blueprintId)) return null;
+        var definition = BlueprintDefinitions.get(blueprintId);
+        return definition == null ? null : OutlineRepository.get(definition.outlineId(blueprintId));
     }
 
     /** Outline id for a blueprint, which may point at another blueprint's outline. */
@@ -161,6 +165,7 @@ public class DrawingTableBlockEntity extends BlockEntity implements MenuProvider
     }
 
     public float coverage() {
+        // A disabled plan still owns the strokes on this sheet.
         return session == null ? 0.0F : session.coverage();
     }
 
@@ -168,7 +173,7 @@ public class DrawingTableBlockEntity extends BlockEntity implements MenuProvider
         if (ruined) {
             return TracingState.RUINED;
         }
-        if (blueprintId.isEmpty() || BlueprintDefinitions.get(blueprintId) == null || outline() == null) {
+        if (outline() == null) {
             return TracingState.IDLE;
         }
         if (!hasPaper() || !hasInk()) {
@@ -181,10 +186,12 @@ public class DrawingTableBlockEntity extends BlockEntity implements MenuProvider
     }
 
     public boolean hasWorkInProgress() {
-        return session != null && session.coverage() > 0.0F;
+        return coverage() > 0.0F;
     }
+
     public boolean select(String id) {
-        if (id == null || BlueprintDefinitions.get(id) == null || OutlineRepository.get(outlineId(id)) == null) {
+        if (id == null || BlueprintServerConfig.disabled(id) || BlueprintDefinitions.get(id) == null
+                || OutlineRepository.get(outlineId(id)) == null) {
             return false;
         }
         // Changing the selection after the first stroke would silently throw work away. Taking
@@ -203,7 +210,7 @@ public class DrawingTableBlockEntity extends BlockEntity implements MenuProvider
         return true;
     }
 
-    public boolean trace(int[] points, int count) {
+    public boolean trace(TracingSession.Pen pen, int[] points, int count) {
         TracingState current = state();
         if (current != TracingState.READY && current != TracingState.DRAWING) {
             return false;
@@ -220,7 +227,7 @@ public class DrawingTableBlockEntity extends BlockEntity implements MenuProvider
         }
         boolean drawn = false;
         for (int index = 0; index < count; index++) {
-            drawn |= session.apply(points[index * 2], points[index * 2 + 1]);
+            drawn |= session.apply(pen, points[index * 2], points[index * 2 + 1]);
         }
         if (session.ruined()) {
             spoilSheet();
@@ -229,9 +236,14 @@ public class DrawingTableBlockEntity extends BlockEntity implements MenuProvider
         return drawn;
     }
 
+    public long inkRevision() {
+        return inkRevision;
+    }
+
     public void liftPen() {
-        if (session != null) {
+        if (session != null && !BlueprintServerConfig.disabled(blueprintId)) {
             session.lift();
+            inkRevision++;
             setChanged();
         }
     }
@@ -309,7 +321,8 @@ public class DrawingTableBlockEntity extends BlockEntity implements MenuProvider
         blueprintId = BlueprintDefinitions.canonicalId(tag.getString(BLUEPRINT_TAG));
         ruined = tag.getBoolean(RUINED_TAG);
         session = null;
-        BlueprintOutline outline = outline();
+        // Keep the drawing if a server temporarily disables its blueprint.
+        BlueprintOutline outline = blueprintId.isEmpty() ? null : OutlineRepository.get(outlineId(blueprintId));
         if (outline != null && tag.contains(COVERED_TAG)) {
             TracingSession restored = outline.openSession(TracingRules.SERVER_TOLERANCE_PIXELS);
             restored.restore(tag.getByteArray(COVERED_TAG), tag.getInt(WANDERED_TAG));

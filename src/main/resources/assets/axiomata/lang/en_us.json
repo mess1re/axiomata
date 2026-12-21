@@ -43,6 +43,7 @@
   "tag.item.minecraft.planks": "wood plank",
   "tag.item.minecraft.wooden_slabs": "wood slab",
   "tag.item.minecraft.wool": "wool",
+  "gui.axiomata.disabled_blueprint": "This blueprint is disabled on this server.",
   "gui.axiomata.no_permission": "You cannot use this blueprint here.",
   "gui.axiomata.preview_target_ready": "Preview locked to the block under your crosshair.",
   "gui.axiomata.preview_target_invalid": "The construction cannot be placed here.",

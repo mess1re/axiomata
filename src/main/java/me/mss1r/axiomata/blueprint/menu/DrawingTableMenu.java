@@ -2,6 +2,7 @@ package me.mss1r.axiomata.blueprint.menu;
 
 import me.mss1r.axiomata.blueprint.config.BlueprintServerConfig;
 import me.mss1r.axiomata.blueprint.blockentity.DrawingTableBlockEntity;
+import me.mss1r.axiomata.blueprint.tracing.BlueprintOutline;
 import me.mss1r.axiomata.blueprint.tracing.TracingRules;
 import me.mss1r.axiomata.blueprint.tracing.TracingSession;
 import me.mss1r.axiomata.blueprint.tracing.TracingState;
@@ -35,9 +36,16 @@ public class DrawingTableMenu extends AbstractContainerMenu {
     private final BlockPos tablePos;
     private final Player viewer;
     private long lastSheetRevision = Long.MIN_VALUE;
+    private BlueprintOutline lastOutline;
 
-    private long strokeTick = Long.MIN_VALUE;
-    private int strokeSamples;
+    // A delayed connection can deliver several client ticks at once.
+    private static final int BURST_TICKS = 4;
+    private static final int BURST_SAMPLES = BURST_TICKS * TracingRules.MAX_SAMPLES_PER_TICK;
+    private long strokeTick;
+    private int availableSamples = BURST_SAMPLES;
+    private TracingSession.Pen pen;
+    private long lastInkRevision;
+    private boolean missedSamples;
 
     public DrawingTableMenu(int id, Inventory playerInv, DrawingTableBlockEntity table, ContainerData data) {
         this(id, playerInv, table.getContainer(), data, table.getBlockPos());
@@ -96,7 +104,8 @@ public class DrawingTableMenu extends AbstractContainerMenu {
     }
 
     public DrawingTableBlockEntity table() {
-        return tablePos != null && level.getBlockEntity(tablePos) instanceof DrawingTableBlockEntity table ? table : null;
+        return tablePos != null && level.getBlockEntity(tablePos) instanceof DrawingTableBlockEntity table
+                && table.getContainer() == container ? table : null;
     }
     public TracingState state() {
         return TracingState.byOrdinal(data.get(DrawingTableBlockEntity.DATA_STATE));
@@ -117,17 +126,51 @@ public class DrawingTableMenu extends AbstractContainerMenu {
     public int wanderBudget() {
         return data.get(DrawingTableBlockEntity.DATA_WANDER_BUDGET);
     }
-    public boolean allowStroke(long gameTime, int samples) {
-        // Several packets may arrive in one tick. Limit the total, not each packet separately.
-        if (gameTime != strokeTick) {
-            strokeTick = gameTime;
-            strokeSamples = 0;
+
+    public void stroke(byte[] points, boolean lift) {
+        DrawingTableBlockEntity table = table();
+        if (table == null || !stillValid(viewer)) return;
+        long now = level.getGameTime();
+        int elapsed = (int) Math.max(0, Math.min(now - strokeTick, BURST_TICKS));
+        strokeTick = now;
+        availableSamples = Math.min(BURST_SAMPLES,
+                availableSamples + elapsed * TracingRules.MAX_SAMPLES_PER_TICK);
+
+        int count = points.length / 2;
+        if (count == 0 && (!lift || pen == null)) return;
+        if (count > availableSamples) {
+            // Don't join the two ends of a missing stretch across the middle of the drawing.
+            if (pen == null) {
+                lastInkRevision = -1;
+                return;
+            }
+            missedSamples = true;
+            pen = new TracingSession.Pen();
+            if (!lift) return;
+        } else if (count > 0) {
+            availableSamples -= count;
+            int[] samples = new int[count * 2];
+            for (int i = 0; i < samples.length; i++) samples[i] = points[i] & 0xFF;
+            if (pen == null) pen = new TracingSession.Pen();
+            table.trace(pen, samples, count);
         }
-        if (strokeSamples + samples > TracingRules.MAX_SAMPLES_PER_TICK) {
-            return false;
+        if (lift) finishStroke(table);
+        refreshResult();
+        broadcastChanges();
+    }
+
+    private void finishStroke(DrawingTableBlockEntity table) {
+        if (pen != null) {
+            boolean upToDate = lastInkRevision == table.inkRevision();
+            table.liftPen();
+            pen = null;
+            // Only other viewers need the new ink, unless the server skipped some of our points.
+            if (upToDate) lastInkRevision = table.inkRevision();
         }
-        strokeSamples += samples;
-        return true;
+        if (missedSamples) {
+            lastInkRevision = -1;
+            missedSamples = false;
+        }
     }
 
     @Override
@@ -138,12 +181,25 @@ public class DrawingTableMenu extends AbstractContainerMenu {
 
     @Override
     public void broadcastChanges() {
-        super.broadcastChanges();
         DrawingTableBlockEntity table = table();
+        BlueprintOutline outline = table == null ? null : table.outline();
+        if (outline != lastOutline) {
+            // A reload can bring a disabled drawing back while the menu is still open.
+            lastOutline = outline;
+            lastSheetRevision = Long.MIN_VALUE;
+            refreshResult();
+        } else if (table != null && !container.getItem(DrawingTableBlockEntity.SLOT_RESULT).isEmpty()
+                && table.state() != TracingState.DONE) {
+            container.setItem(DrawingTableBlockEntity.SLOT_RESULT, ItemStack.EMPTY);
+        }
+        super.broadcastChanges();
         if (viewer instanceof ServerPlayer player && table != null
-                && table.sheetRevision() != lastSheetRevision && table.outline() != null) {
-            NetworkHandler.sendToPlayer(player, S2CTracingStatePacket.of(table, table.outline()));
+                && (table.sheetRevision() != lastSheetRevision || pen == null && table.inkRevision() != lastInkRevision)) {
+            pen = null;
+            missedSamples = false;
+            lastInkRevision = table.inkRevision();
             lastSheetRevision = table.sheetRevision();
+            if (outline != null) NetworkHandler.sendToPlayer(player, S2CTracingStatePacket.of(table, outline));
         }
     }
 
@@ -251,8 +307,6 @@ public class DrawingTableMenu extends AbstractContainerMenu {
     public void removed(Player player) {
         super.removed(player);
         DrawingTableBlockEntity table = table();
-        if (table != null) {
-            table.liftPen();
-        }
+        if (table != null) finishStroke(table);
     }
 }

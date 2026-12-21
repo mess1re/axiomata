@@ -15,6 +15,7 @@
     "WalkNodeEvaluatorMixin"
   ],
   "client": [
+    "client.DrawingTableModelMixin",
     "client.WeightedCrackModels",
     "client.MultipartCrackModels",
     "client.CrackRenderBuffersMixin",

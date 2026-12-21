@@ -18,13 +18,21 @@ import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.resources.ResourceLocation;
+import org.joml.Matrix3f;
 import org.joml.Matrix4f;
+import software.bernie.geckolib.cache.object.GeoCube;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
-/** Depth-tested world labels drawn after entity geometry with their own buffers. */
-public final class ConstructionStageSigns {
+/** Draw the construction guide after the world, so shader packs cannot replace its pulse or opacity. */
+public final class ConstructionOverlay {
+    private static final int GHOST_COLOR = 0x339EBDFF;
+    private static final List<Part> ACTIVE = new ArrayList<>();
+    private static final List<Part> GHOSTS = new ArrayList<>();
     private record Sign(Entity entity, Matrix4f pose, Component text) {}
     private static final Map<Entity, Sign> PENDING = new LinkedHashMap<>();
     //? if <1.21 {
@@ -33,9 +41,47 @@ public final class ConstructionStageSigns {
     private static final MultiBufferSource.BufferSource BUFFERS = MultiBufferSource.immediate(new ByteBufferBuilder(4096));
     //?}
 
-    private ConstructionStageSigns() {}
+    private ConstructionOverlay() {}
+
+    static final class Plan {
+        final ConstructionGeoRenderer<?> renderer;
+        final Matrix4f view = new Matrix4f(RenderSystem.getModelViewMatrix());
+        final RenderType active, ghost;
+        final int light, pulse;
+
+        Plan(ConstructionGeoRenderer<?> renderer, ResourceLocation texture, int light, float breath) {
+            this.renderer = renderer;
+            this.light = light;
+            active = ConstructionHighlightRenderType.of(texture);
+            ghost = ConstructionHighlightRenderType.plan(texture);
+            // construction_highlight.fsh reads the pulse from the red and green bytes.
+            pulse = 0xFF000000 | (Math.round(breath * 65535.0F) << 8);
+        }
+
+        void add(PoseStack poses, GeoCube cube, int overlay, boolean current) {
+            var pose = new Matrix4f(view).mul(poses.last().pose());
+            (current ? ACTIVE : GHOSTS).add(new Part(this, pose, new Matrix3f(poses.last().normal()), cube, overlay));
+        }
+    }
+
+    private record Part(Plan plan, Matrix4f pose, Matrix3f normal, GeoCube cube, int overlay) {
+        void draw(PoseStack poses, Matrix4f inverseView, boolean current) {
+            poses.last().pose().set(inverseView).mul(pose);
+            poses.last().normal().set(normal);
+            VertexConsumer target = BUFFERS.getBuffer(current ? plan.active : plan.ghost);
+            int color = current ? plan.pulse : GHOST_COLOR;
+            //? if <1.21 {
+            /*plan.renderer.renderCube(poses, cube, target, plan.light, overlay,
+                    (color >> 16 & 255) / 255f, (color >> 8 & 255) / 255f, (color & 255) / 255f, (color >>> 24) / 255f);
+            *///?} else {
+            plan.renderer.renderCube(poses, cube, target, plan.light, overlay, color);
+            //?}
+        }
+    }
 
     public static void beginFrame() {
+        ACTIVE.clear();
+        GHOSTS.clear();
         PENDING.clear();
     }
 
@@ -64,8 +110,14 @@ public final class ConstructionStageSigns {
     public static void render() {
         var minecraft = Minecraft.getInstance();
         try {
-            if (PENDING.isEmpty() || minecraft.level == null || minecraft.player == null || minecraft.options.hideGui) return;
+            if (ACTIVE.isEmpty() && GHOSTS.isEmpty() && PENDING.isEmpty()) return;
+            if (minecraft.level == null || minecraft.player == null) return;
             Matrix4f inverseView = new Matrix4f(RenderSystem.getModelViewMatrix()).invert();
+            PoseStack poses = new PoseStack();
+            for (Part part : ACTIVE) part.draw(poses, inverseView, true);
+            for (Part part : GHOSTS) part.draw(poses, inverseView, false);
+            BUFFERS.endBatch();
+            if (minecraft.options.hideGui) return;
             // Flush the backing rectangles first; keep them behind the glyph plane.
             // Both passes test against the world's depth, including opaque entity geometry.
             for (int pass = 0; pass < 2; pass++) {
@@ -91,7 +143,7 @@ public final class ConstructionStageSigns {
                 BUFFERS.endBatch();
             }
         } finally {
-            PENDING.clear();
+            beginFrame();
         }
     }
 

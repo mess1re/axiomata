@@ -4,9 +4,9 @@ import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 public class BlueprintClientGameEvents {
     public static void onRenderLevelStage(RenderLevelStageEvent event) {
         if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_LEVEL)
-            me.mss1r.axiomata.blueprint.client.renderer.ConstructionStageSigns.render();
+            me.mss1r.axiomata.blueprint.client.renderer.ConstructionOverlay.render();
         if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_SKY)
-            me.mss1r.axiomata.blueprint.client.renderer.ConstructionStageSigns.beginFrame();
+            me.mss1r.axiomata.blueprint.client.renderer.ConstructionOverlay.beginFrame();
         if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_TRANSLUCENT_BLOCKS)
             BlueprintPlacementPreview.render(event.getPoseStack(), event.getCamera().getPosition(), event.getPartialTick().getGameTimeDeltaPartialTick(false));
     }

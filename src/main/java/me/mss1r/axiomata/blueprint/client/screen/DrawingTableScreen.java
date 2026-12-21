@@ -1,6 +1,13 @@
 package me.mss1r.axiomata.blueprint.client.screen;
 
 import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.vertex.BufferBuilder;
+import com.mojang.blaze3d.vertex.BufferUploader;
+import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+import com.mojang.blaze3d.vertex.Tesselator;
+import com.mojang.blaze3d.vertex.VertexFormat;
+import net.minecraft.client.renderer.GameRenderer;
+import org.joml.Matrix4f;
 import me.mss1r.axiomata.ResourceIds;
 import me.mss1r.axiomata.blueprint.BlueprintCommon;
 import me.mss1r.axiomata.blueprint.blockentity.DrawingTableBlockEntity;
@@ -13,6 +20,7 @@ import me.mss1r.axiomata.blueprint.tracing.TracingState;
 import me.mss1r.axiomata.blueprint.client.ClientTracing;
 import me.mss1r.axiomata.blueprint.api.definition.BlueprintDefinition;
 import me.mss1r.axiomata.blueprint.api.definition.BlueprintDefinitions;
+import me.mss1r.axiomata.blueprint.internal.definition.BlueprintDefinitionRepository;
 import me.mss1r.axiomata.blueprint.item.BlueprintItem;
 import me.mss1r.axiomata.blueprint.menu.DrawingTableLayout;
 import me.mss1r.axiomata.blueprint.menu.DrawingTableMenu;
@@ -116,9 +124,12 @@ public class DrawingTableScreen extends AbstractContainerScreen<DrawingTableMenu
         }
     }
 
+    private Map<String, BlueprintDefinition> catalog;
+
     private void rebuildEntries() {
+        catalog = BlueprintDefinitionRepository.drawingCatalog();
         entries.clear();
-        for (Map.Entry<String, BlueprintDefinition> entry : BlueprintDefinitions.allById().entrySet()) {
+        for (Map.Entry<String, BlueprintDefinition> entry : catalog.entrySet()) {
             if (!OutlineRepository.isDrawable(entry.getValue().outlineId(entry.getKey()))) {
                 continue;
             }
@@ -133,6 +144,10 @@ public class DrawingTableScreen extends AbstractContainerScreen<DrawingTableMenu
     @Override
     protected void containerTick() {
         super.containerTick();
+        if (catalog != BlueprintDefinitionRepository.drawingCatalog()) {
+            rebuildEntries();
+            if (!catalog.containsKey(ClientTracing.blueprintId())) ClientTracing.clear();
+        }
         if (drawing && !canTrace()) {
             drawing = false;
             ClientTracing.cancelStroke();
@@ -156,8 +171,10 @@ public class DrawingTableScreen extends AbstractContainerScreen<DrawingTableMenu
         renderBackground(guiGraphics, mouseX, mouseY, partialTick);
         //?}
 
-        double localX = localX(mouseX);
-        double localY = localY(mouseY);
+        // Screen.render gets whole GUI pixels. Use the same coordinates as mouseDragged.
+        var window = minecraft.getWindow();
+        double localX = localX(minecraft.mouseHandler.xpos() * width / window.getScreenWidth());
+        double localY = localY(minecraft.mouseHandler.ypos() * height / window.getScreenHeight());
 
         guiGraphics.pose().pushPose();
         guiGraphics.pose().translate(offsetX, offsetY, 0.0F);
@@ -210,7 +227,7 @@ public class DrawingTableScreen extends AbstractContainerScreen<DrawingTableMenu
 
     private boolean listLocked() {
         TracingSession session = ClientTracing.session();
-        return session != null && session.coverage() > 0.0F;
+        return menu.coverage() > 0 || session != null && session.coverage() > 0.0F;
     }
 
     private void renderList(GuiGraphics guiGraphics, double mouseX, double mouseY) {
@@ -287,7 +304,10 @@ public class DrawingTableScreen extends AbstractContainerScreen<DrawingTableMenu
                     DrawingTableLayout.SHEET_X + DrawingTableLayout.SHEET_SIZE / 2,
                     DrawingTableLayout.SHEET_Y + DrawingTableLayout.SHEET_SIZE / 2, COLOUR_WANDER);
         } else if (overSheet(mouseX, mouseY)) {
-            guiGraphics.blit(QUILL, (int) mouseX - QUILL_NIB_X, (int) mouseY - QUILL_NIB_Y, 0, 0, 16, 16, 16, 16);
+            guiGraphics.pose().pushPose();
+            guiGraphics.pose().translate(mouseX - QUILL_NIB_X - 0.5, mouseY - QUILL_NIB_Y - 0.5, 0);
+            guiGraphics.blit(QUILL, 0, 0, 0, 0, 16, 16, 16, 16);
+            guiGraphics.pose().popPose();
         }
     }
 
@@ -296,7 +316,7 @@ public class DrawingTableScreen extends AbstractContainerScreen<DrawingTableMenu
      * than the mask's square cells. Near the end, what is still uninked pulses.
      */
     private void renderInk(GuiGraphics guiGraphics, BlueprintOutline outline) {
-        TracingSession session = ClientTracing.session();
+        TracingSession session = ClientTracing.preview();
         if (session == null) {
             return;
         }
@@ -314,11 +334,21 @@ public class DrawingTableScreen extends AbstractContainerScreen<DrawingTableMenu
         RenderSystem.disableBlend();
     }
 
-    /** Draws the line under the inked cells, or under the cells of the line still uninked. */
+    // A detailed outline can have hundreds of runs. Submit them together, once per tint.
     private static void renderCells(GuiGraphics guiGraphics, BlueprintOutline outline, TracingSession session,
                                     boolean inked) {
+        if (inked && session.coverage() == 0) return;
         int resolution = session.mask().resolution();
         int cell = DrawingTableLayout.SHEET_SIZE / resolution;
+        Matrix4f pose = guiGraphics.pose().last().pose();
+        RenderSystem.setShaderTexture(0, InkTextures.white(outline.texture()));
+        RenderSystem.setShader(GameRenderer::getPositionTexShader);
+        //? if <1.21 {
+        /*BufferBuilder buffer = Tesselator.getInstance().getBuilder();
+        buffer.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX);
+        *///?} else {
+        BufferBuilder buffer = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX);
+        //?}
         for (int y = 0; y < resolution; y++) {
             int x = 0;
             while (x < resolution) {
@@ -332,12 +362,29 @@ public class DrawingTableScreen extends AbstractContainerScreen<DrawingTableMenu
                 if (runStart == x) {
                     continue;
                 }
-                guiGraphics.blit(InkTextures.white(outline.texture()),
-                        DrawingTableLayout.SHEET_X + runStart * cell, DrawingTableLayout.SHEET_Y + y * cell,
-                        runStart * cell, y * cell, (x - runStart) * cell, cell,
-                        DrawingTableLayout.SHEET_SIZE, DrawingTableLayout.SHEET_SIZE);
+                int left = runStart * cell, right = x * cell, top = y * cell;
+                inkVertex(buffer, pose, left, top);
+                inkVertex(buffer, pose, left, top + cell);
+                inkVertex(buffer, pose, right, top + cell);
+                inkVertex(buffer, pose, right, top);
             }
         }
+        //? if <1.21 {
+        /*BufferUploader.drawWithShader(buffer.end());
+        *///?} else {
+        var mesh = buffer.build();
+        if (mesh != null) BufferUploader.drawWithShader(mesh);
+        //?}
+    }
+
+    private static void inkVertex(BufferBuilder buffer, Matrix4f pose, int x, int y) {
+        float u = (float) x / DrawingTableLayout.SHEET_SIZE;
+        float v = (float) y / DrawingTableLayout.SHEET_SIZE;
+        //? if <1.21 {
+        /*buffer.vertex(pose, DrawingTableLayout.SHEET_X + x, DrawingTableLayout.SHEET_Y + y, 0).uv(u, v).endVertex();
+        *///?} else {
+        buffer.addVertex(pose, DrawingTableLayout.SHEET_X + x, DrawingTableLayout.SHEET_Y + y, 0).setUv(u, v);
+        //?}
     }
 
     private static boolean wanted(TracingSession session, int x, int y, boolean inked) {
@@ -639,6 +686,7 @@ public class DrawingTableScreen extends AbstractContainerScreen<DrawingTableMenu
         if (drawing && button == 0) {
             drawing = false;
             ClientTracing.lift();
+            ClientTracing.flush();
             return true;
         }
         return super.mouseReleased(mouseX, mouseY, button);
@@ -667,6 +715,13 @@ public class DrawingTableScreen extends AbstractContainerScreen<DrawingTableMenu
         *///?} else {
         return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
         //?}
+    }
+
+    @Override
+    public void onClose() {
+        // Send the last mouse movement before Minecraft closes the server menu.
+        ClientTracing.flush();
+        super.onClose();
     }
 
     @Override

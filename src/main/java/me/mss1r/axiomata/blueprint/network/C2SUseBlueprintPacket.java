@@ -12,6 +12,7 @@ import me.mss1r.axiomata.blueprint.api.construction.MaterialAllocation;
 import me.mss1r.axiomata.blueprint.api.definition.BlueprintDefinition;
 import me.mss1r.axiomata.blueprint.api.definition.BlueprintDefinition.Material;
 import me.mss1r.axiomata.blueprint.api.definition.BlueprintDefinitions;
+import me.mss1r.axiomata.blueprint.config.BlueprintServerConfig;
 import me.mss1r.axiomata.blueprint.api.construction.ConstructionDeployer;
 import me.mss1r.axiomata.blueprint.api.event.BlueprintUsedEvent;
 import me.mss1r.axiomata.blueprint.api.event.BlueprintEvents;
@@ -76,7 +77,8 @@ public record C2SUseBlueprintPacket(String recipeId) implements CustomPacketPayl
             }
 
             if (!BlueprintPermissions.canUse(player, recipe, packet.recipeId)) {
-                player.displayClientMessage(Component.translatable("gui.axiomata.no_permission"), false);
+                player.displayClientMessage(Component.translatable(BlueprintServerConfig.disabled(packet.recipeId)
+                        ? "gui.axiomata.disabled_blueprint" : "gui.axiomata.no_permission"), false);
                 return;
             }
 

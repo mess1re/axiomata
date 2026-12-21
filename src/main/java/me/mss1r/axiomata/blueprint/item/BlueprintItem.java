@@ -5,6 +5,7 @@ import dev.architectury.registry.menu.MenuRegistry;
 import me.mss1r.axiomata.blueprint.api.BlueprintTags;
 import me.mss1r.axiomata.blueprint.api.definition.BlueprintDefinition;
 import me.mss1r.axiomata.blueprint.api.definition.BlueprintDefinitions;
+import me.mss1r.axiomata.blueprint.config.BlueprintServerConfig;
 import me.mss1r.axiomata.blueprint.api.construction.BuildQuality;
 import me.mss1r.axiomata.blueprint.registry.BlueprintItems;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -177,6 +178,10 @@ public class BlueprintItem extends Item {
     /** Opens the menu for a held blueprint; world construction still requires an offhand blueprint and hammer. */
     public static void openUseMenu(ServerPlayer serverPlayer, String recipeId, ItemStack stack) {
         {
+            if (BlueprintServerConfig.disabled(recipeId)) {
+                serverPlayer.displayClientMessage(Component.translatable("gui.axiomata.disabled_blueprint"), true);
+                return;
+            }
             BlueprintDefinition recipe = BlueprintDefinitions.get(recipeId);
             InteractionHand hand = stack == serverPlayer.getMainHandItem()
                     ? InteractionHand.MAIN_HAND : InteractionHand.OFF_HAND;

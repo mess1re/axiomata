@@ -7,13 +7,13 @@ import me.mss1r.axiomata.ResourceIds;
 import me.mss1r.axiomata.blueprint.api.BlueprintTags;
 import me.mss1r.axiomata.blueprint.api.construction.UnderConstruction;
 import me.mss1r.axiomata.blueprint.api.visual.BlueprintConstructionVisuals;
+import me.mss1r.axiomata.blueprint.internal.construction.ConstructionStateSync;
 import me.mss1r.axiomata.structure.StructureSections;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import org.slf4j.Logger;
@@ -21,10 +21,8 @@ import software.bernie.geckolib.cache.object.GeoBone;
 import software.bernie.geckolib.cache.object.GeoCube;
 //? if <1.21 {
 /*import software.bernie.geckolib.core.animatable.GeoAnimatable;
-import software.bernie.geckolib.core.object.Color;
 *///?} else {
 import software.bernie.geckolib.animatable.GeoAnimatable;
-import software.bernie.geckolib.util.Color;
 //?}
 import software.bernie.geckolib.model.GeoModel;
 import software.bernie.geckolib.renderer.GeoEntityRenderer;
@@ -45,8 +43,6 @@ public abstract class ConstructionGeoRenderer<T extends Entity & GeoAnimatable &
     /** How far from a build a player with a hammer still sees its plan. */
     protected static final double PLAN_RANGE = 32.0D;
 
-    private static final float GHOST_ALPHA = 0.20F;
-    private static final Color GHOST_TINT = Color.ofRGBA(0.62F, 0.74F, 1.0F, 1.0F);
     private static final float ACTIVE_BREATH_TICKS = 40.0F;
 
     private static final Logger LOGGER = LogUtils.getLogger();
@@ -56,11 +52,8 @@ public abstract class ConstructionGeoRenderer<T extends Entity & GeoAnimatable &
     private Set<String> builtSections = Set.of();
     private MultiBufferSource bufferSource;
     private RenderType builtType;
-    private RenderType ghostType;
-    private RenderType activeType;
+    private ConstructionOverlay.Plan plan;
     private String activeSection = "";
-    private float activePulseHigh;
-    private float activePulseLow;
     private boolean building;
 
     protected ConstructionGeoRenderer(EntityRendererProvider.Context context, GeoModel<T> model) {
@@ -79,11 +72,12 @@ public abstract class ConstructionGeoRenderer<T extends Entity & GeoAnimatable &
         return height + 0.7D;
     }
 
-    /** Whether the local player sees the plan: a construction hammer in hand, close enough to work. */
+    /** The server decides who can build. Putting the hammer away hides the plan immediately. */
     protected boolean showsPlan(T entity) {
         Player player = Minecraft.getInstance().player;
-        return player != null && player.getMainHandItem().is(BlueprintTags.CONSTRUCTION_HAMMERS)
-                && player.distanceToSqr(entity) <= PLAN_RANGE * PLAN_RANGE;
+        return player != null && !player.isSpectator() && player.getMainHandItem().is(BlueprintTags.CONSTRUCTION_HAMMERS)
+                && player.distanceToSqr(entity) <= PLAN_RANGE * PLAN_RANGE
+                && ConstructionStateSync.mayShowPlan(entity);
     }
 
     @Override
@@ -92,32 +86,28 @@ public abstract class ConstructionGeoRenderer<T extends Entity & GeoAnimatable &
         building = !entity.isFullyBuilt();
         sections = building ? sectionsFor(entity) : null;
         building = building && sections != null;
-        boolean plan = building && showsPlan(entity);
+        if (building && showsPlan(entity) && !ConstructionShaderPass.isShadow()) {
+            double phase = (entity.tickCount + partialTick) * Math.PI * 2.0D / ACTIVE_BREATH_TICKS;
+            float breath = (float) (0.5D - 0.5D * Math.cos(phase));
+            plan = new ConstructionOverlay.Plan(this, getTextureLocation(entity), packedLight, breath);
+        }
         bufferSource = buffer;
         builtType = building ? getRenderType(entity, getTextureLocation(entity), buffer, partialTick) : null;
-        ghostType = plan ? ConstructionHighlightRenderType.plan(getTextureLocation(entity)) : null;
-        activeType = plan ? ConstructionHighlightRenderType.of(getTextureLocation(entity)) : null;
         BlueprintConstructionVisuals.State state = building
                 ? entity.constructionVisualState()
                 : new BlueprintConstructionVisuals.State(Set.of(), "", 0, 0);
         builtSections = state.builtSections();
         activeSection = state.activeSection();
-        double phase = (entity.tickCount + partialTick) * Math.PI * 2.0D / ACTIVE_BREATH_TICKS;
-        float breath = (float) (0.5D - 0.5D * Math.cos(phase));
-        int packedPulse = Math.round(breath * 65535.0F);
-        activePulseHigh = ((packedPulse >>> 8) & 0xFF) / 255.0F;
-        activePulseLow = (packedPulse & 0xFF) / 255.0F;
 
         try {
             super.render(entity, entityYaw, partialTick, poseStack, buffer, packedLight);
-            if (plan) {
-                ConstructionStageSigns.submit(entity, stageSignHeight(entity), poseStack);
+            if (plan != null) {
+                ConstructionOverlay.submit(entity, stageSignHeight(entity), poseStack);
             }
         } finally {
             building = false;
             builtType = null;
-            ghostType = null;
-            activeType = null;
+            plan = null;
             bufferSource = null;
         }
     }
@@ -185,43 +175,21 @@ public abstract class ConstructionGeoRenderer<T extends Entity & GeoAnimatable &
             if (section == null) {
                 continue;
             }
-            VertexConsumer target;
-            int color;
-            if (builtSections.contains(section.name())) {
-                target = bufferSource.getBuffer(builtType);
-                //? if <1.21 {
-                /*color = packColor(red, green, blue, alpha);
-                *///?} else {
-                color = packedColor;
-                //?}
-            } else if (activeType != null && section.name().equals(activeSection)) {
-                target = bufferSource.getBuffer(activeType);
-                color = packColor(activePulseHigh, activePulseLow, 0.0F, 1.0F);
-            } else if (ghostType != null) {
-                target = bufferSource.getBuffer(ghostType);
-                color = packColor(GHOST_TINT.getRedFloat(), GHOST_TINT.getGreenFloat(), GHOST_TINT.getBlueFloat(),
-                        GHOST_ALPHA);
-            } else {
+            GeoCube cube = cubes.get(index);
+            if (!builtSections.contains(section.name())) {
+                if (plan != null) plan.add(poseStack, cube, packedOverlay, section.name().equals(activeSection));
                 continue;
             }
+
+            VertexConsumer target = bufferSource.getBuffer(builtType);
             poseStack.pushPose();
             //? if <1.21 {
-            /*renderCube(poseStack, cubes.get(index), target, packedLight, packedOverlay,
-                    (color >> 16 & 0xFF) / 255.0F, (color >> 8 & 0xFF) / 255.0F, (color & 0xFF) / 255.0F,
-                    (color >>> 24) / 255.0F);
+            /*renderCube(poseStack, cube, target, packedLight, packedOverlay, red, green, blue, alpha);
             *///?} else {
-            renderCube(poseStack, cubes.get(index), target, packedLight, packedOverlay, color);
+            renderCube(poseStack, cube, target, packedLight, packedOverlay, packedColor);
             //?}
             poseStack.popPose();
         }
-    }
-
-    private static int packColor(float red, float green, float blue, float alpha) {
-        int a = Math.round(Mth.clamp(alpha, 0.0F, 1.0F) * 255.0F);
-        int r = Math.round(Mth.clamp(red, 0.0F, 1.0F) * 255.0F);
-        int g = Math.round(Mth.clamp(green, 0.0F, 1.0F) * 255.0F);
-        int b = Math.round(Mth.clamp(blue, 0.0F, 1.0F) * 255.0F);
-        return a << 24 | r << 16 | g << 8 | b;
     }
 
     private StructureSections.Section sectionOf(String bone, int cube) {

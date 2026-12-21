@@ -10,6 +10,7 @@ import dev.architectury.utils.Env;
 import dev.architectury.utils.EnvExecutor;
 import me.mss1r.axiomata.ballistics.ProjectilePassThroughControl;
 import me.mss1r.axiomata.ballistics.ProjectilePassageHandler;
+import me.mss1r.axiomata.blueprint.internal.construction.ConstructionStateSync;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.phys.EntityHitResult;
 
@@ -18,6 +19,7 @@ public final class AxiomataEvents {
     public static void registerBlueprint(IEventBus modBus, IEventBus gameBus) {
         gameBus.addListener(AxiomataEvents::syncDatapacks);
         gameBus.addListener(AxiomataEvents::startTracking);
+        gameBus.addListener(AxiomataEvents::stopTracking);
         EnvExecutor.runInEnv(Env.CLIENT, () -> () -> Client.registerBlueprint(modBus, gameBus));
     }
     public static void registerBallistics(IEventBus modBus, IEventBus gameBus) {
@@ -31,7 +33,11 @@ public final class AxiomataEvents {
     }
     private static void startTracking(PlayerEvent.StartTracking event) {
         if (event.getEntity() instanceof ServerPlayer player)
-            me.mss1r.axiomata.blueprint.internal.construction.ConstructionSync.onStartTracking(event);
+            ConstructionStateSync.onStartTracking(player, event.getTarget());
+    }
+    private static void stopTracking(PlayerEvent.StopTracking event) {
+        if (event.getEntity() instanceof ServerPlayer player)
+            ConstructionStateSync.onStopTracking(player, event.getTarget());
     }
     private static void projectileImpact(ProjectileImpactEvent event) {
         if (event.getRayTraceResult() instanceof EntityHitResult hit

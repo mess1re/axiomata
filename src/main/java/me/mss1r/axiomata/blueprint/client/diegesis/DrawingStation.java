@@ -9,7 +9,8 @@ import com.pockyl.diegesis.api.event.SceneEvent;
 import com.pockyl.diegesis.api.station.MenuBinding;
 import me.mss1r.axiomata.ResourceIds;
 import me.mss1r.axiomata.blueprint.BlueprintCommon;
-import me.mss1r.axiomata.blueprint.api.definition.BlueprintDefinitions;
+import me.mss1r.axiomata.blueprint.api.definition.BlueprintDefinition;
+import me.mss1r.axiomata.blueprint.internal.definition.BlueprintDefinitionRepository;
 import me.mss1r.axiomata.blueprint.block.DrawingTableBlock;
 import me.mss1r.axiomata.blueprint.client.ClientTracing;
 import me.mss1r.axiomata.blueprint.menu.DrawingTableMenu;
@@ -34,6 +35,7 @@ import org.lwjgl.glfw.GLFW;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 import static me.mss1r.axiomata.blueprint.blockentity.DrawingTableBlockEntity.SLOT_INK;
 import static me.mss1r.axiomata.blueprint.blockentity.DrawingTableBlockEntity.SLOT_PAPER;
@@ -44,6 +46,7 @@ public final class DrawingStation implements StationBehavior {
     private static final float INK_LENGTH = 850;
     private final StationView view;
     private final DeskDrawing drawing = new DeskDrawing();
+    private Map<String, BlueprintDefinition> catalog;
     private final List<String> pages = new ArrayList<>();
     private DrawingTableMenu menu;
     private int page;
@@ -106,10 +109,7 @@ public final class DrawingStation implements StationBehavior {
     public void onMenuOpened(StationView view) {
         if (!(view.menu().handle() instanceof DrawingTableMenu table)) return;
         menu = table;
-        pages.clear();
-        BlueprintDefinitions.allById().forEach((id, recipe) -> {
-            if (OutlineRepository.isDrawable(recipe.outlineId(id))) pages.add(id);
-        });
+        refreshPages();
         reading = holding = writing = sampled = movingPaper = explained = false;
         opening = turn = dipping = ink = 0;
         unfurl = 1;
@@ -161,7 +161,20 @@ public final class DrawingStation implements StationBehavior {
                 slot == SLOT_PAPER ? "sheet" : "ink", 0.55F, 1);
     }
 
+    private void refreshPages() {
+        catalog = BlueprintDefinitionRepository.drawingCatalog();
+        pages.clear();
+        catalog.forEach((id, recipe) -> {
+            if (OutlineRepository.isDrawable(recipe.outlineId(id))) pages.add(id);
+        });
+        closeBook();
+        opening = 0;
+        drawing.close();
+        if (!catalog.containsKey(ClientTracing.blueprintId())) ClientTracing.clear();
+    }
+
     private void browse(int step) {
+        if (catalog != BlueprintDefinitionRepository.drawingCatalog()) refreshPages();
         if (pages.isEmpty()) {
             view.showCaption(Component.translatable("gui.axiomata.drawing_table.pick"), 2);
             return;
@@ -175,11 +188,15 @@ public final class DrawingStation implements StationBehavior {
             turn = Math.signum(step);
         }
         node("book").setTooltip(null);
-        drawing.page(pages.get(page), page + 1, pages.size());
+        drawing.page(catalog.get(pages.get(page)), page + 1, pages.size());
         view.playSound(SoundEvents.BOOK_PAGE_TURN, "book", 0.6F, 1);
     }
 
     private void choose() {
+        if (catalog != BlueprintDefinitionRepository.drawingCatalog()) {
+            refreshPages();
+            return;
+        }
         if (menu.coverage() > 0 && !pages.get(page).equals(ClientTracing.blueprintId())) {
             view.showCaption(Component.translatable("gui.axiomata.drawing_table.locked"), 2);
             return;
@@ -359,6 +376,7 @@ public final class DrawingStation implements StationBehavior {
     @Override
     public void tick(StationView view) {
         if (menu == null) return;
+        if (catalog != BlueprintDefinitionRepository.drawingCatalog()) refreshPages();
         ClientTracing.flush();
         TracingState state = menu.state();
         if (state != lastState) {

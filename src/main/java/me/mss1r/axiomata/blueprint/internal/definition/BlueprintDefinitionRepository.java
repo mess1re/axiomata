@@ -6,6 +6,7 @@ import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
 import com.mojang.logging.LogUtils;
 import me.mss1r.axiomata.PackPriority;
+import me.mss1r.axiomata.blueprint.config.BlueprintServerConfig;
 import me.mss1r.axiomata.ResourceIds;
 import me.mss1r.axiomata.blueprint.api.construction.UnderConstruction;
 import me.mss1r.axiomata.blueprint.api.definition.BlueprintDefinition;
@@ -43,6 +44,13 @@ public class BlueprintDefinitionRepository extends SimplePreparableReloadListene
     private static final BlueprintFormat.Ids IDS = new BlueprintFormat.Ids(
             BuiltInRegistries.ITEM::containsKey, BuiltInRegistries.ENTITY_TYPE::containsKey);
     private static Map<String, BlueprintDefinition> definitions = Map.of();
+    // A disabled plan still needs a definition for saved items and unfinished machines.
+    private static Map<String, BlueprintDefinition> drawingCatalog = Map.of();
+
+    public static Map<String, BlueprintDefinition> drawingCatalog() {
+        return drawingCatalog;
+    }
+
     // Former ids of renamed blueprints, each to the blueprint that now answers to it
     private static Map<String, String> aliases = Map.of();
 
@@ -192,26 +200,35 @@ public class BlueprintDefinitionRepository extends SimplePreparableReloadListene
     /** All definitions written in the current format, for syncing to clients. */
     public static String toNetworkJson() {
         JsonObject catalog = new JsonObject();
-        definitions.forEach((id, definition) -> catalog.add(id, BlueprintFormat.write(definition)));
+        definitions.forEach((id, definition) -> {
+            JsonObject entry = BlueprintFormat.write(definition);
+            if (BlueprintServerConfig.disabled(id)) entry.addProperty("disabled", true);
+            catalog.add(id, entry);
+        });
         return catalog.toString();
     }
 
     public static void applySyncedCatalog(String json) {
         try {
             Map<String, BlueprintDefinition> synced = new LinkedHashMap<>();
+            Map<String, BlueprintDefinition> drawable = new LinkedHashMap<>();
             for (Map.Entry<String, JsonElement> entry : JsonParser.parseString(json).getAsJsonObject().entrySet()) {
+                JsonElement disabled = entry.getValue().getAsJsonObject().remove("disabled");
                 BlueprintFormat.Parsed parsed = BlueprintFormat.parse(entry.getValue(), IDS);
                 if (parsed.valid()) {
                     synced.put(entry.getKey(), parsed.definition());
+                    if (disabled == null || !disabled.getAsBoolean()) drawable.put(entry.getKey(), parsed.definition());
                 } else {
                     LOGGER.error("The server sent blueprint {} this client cannot read: {}", entry.getKey(),
                             String.join("; ", parsed.errors()));
                 }
             }
             use(synced);
+            drawingCatalog = Collections.unmodifiableMap(drawable);
         } catch (JsonParseException | IllegalStateException exception) {
             LOGGER.error("Failed to read the synced Axiomata blueprint catalog", exception);
             use(Map.of());
+            drawingCatalog = Map.of();
         }
     }
 

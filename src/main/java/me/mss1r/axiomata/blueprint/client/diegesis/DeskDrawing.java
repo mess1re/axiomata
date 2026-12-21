@@ -5,7 +5,7 @@ import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
 import me.mss1r.axiomata.ResourceIds;
 import me.mss1r.axiomata.blueprint.BlueprintCommon;
-import me.mss1r.axiomata.blueprint.api.definition.BlueprintDefinitions;
+import me.mss1r.axiomata.blueprint.api.definition.BlueprintDefinition;
 import me.mss1r.axiomata.blueprint.client.ClientTracing;
 import me.mss1r.axiomata.blueprint.client.renderer.InkTextures;
 import me.mss1r.axiomata.blueprint.item.BlueprintItem;
@@ -37,8 +37,7 @@ final class DeskDrawing {
     private record Spread(ItemStack icon, List<ItemStack> materials, String number) {}
     private Spread current, previous;
 
-    void page(String id, int page, int count) {
-        var recipe = BlueprintDefinitions.get(id);
+    void page(BlueprintDefinition recipe, int page, int count) {
         previous = current;
         var materials = recipe.totals().stream().map(m -> {
             ItemStack stack = m.displayStack();

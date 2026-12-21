@@ -17,8 +17,13 @@ public final class TracingSession {
 
     private int coveredCells;
     private int wandered;
-    private int lastX = Integer.MIN_VALUE;
-    private int lastY = Integer.MIN_VALUE;
+    private final Pen pen = new Pen();
+
+    // Two players can work on the same sheet. Interpolate only between points from the same pen.
+    public static final class Pen {
+        private int x = Integer.MIN_VALUE;
+        private int y;
+    }
 
     public TracingSession(OutlineMask mask, OutlineField field, int tolerancePixels) {
         this.mask = mask;
@@ -30,7 +35,23 @@ public final class TracingSession {
         this.brushRadius = Math.max(1.0F, TracingRules.COVER_RADIUS_PIXELS / scale);
         this.brushReach = (int) Math.ceil(brushRadius);
     }
+
+    public void copyProgressFrom(TracingSession source) {
+        if (mask != source.mask) throw new IllegalArgumentException("Different outlines");
+        System.arraycopy(source.covered, 0, covered, 0, covered.length);
+        coveredCells = source.coveredCells;
+        wandered = source.wandered;
+        pen.x = source.pen.x;
+        pen.y = source.pen.y;
+    }
+
     public boolean apply(int x, int y) {
+        return apply(pen, x, y);
+    }
+
+    public boolean apply(Pen cursor, int x, int y) {
+        int lastX = cursor.x;
+        int lastY = cursor.y;
         boolean drawn = false;
         if (lastX == Integer.MIN_VALUE) {
             drawn = sample(x, y);
@@ -48,8 +69,8 @@ public final class TracingSession {
                 drawn = sample(x, y);
             }
         }
-        lastX = x;
-        lastY = y;
+        cursor.x = x;
+        cursor.y = y;
         return drawn;
     }
 
@@ -92,8 +113,7 @@ public final class TracingSession {
     }
 
     public void lift() {
-        lastX = Integer.MIN_VALUE;
-        lastY = Integer.MIN_VALUE;
+        pen.x = Integer.MIN_VALUE;
         closeGaps();
     }
 

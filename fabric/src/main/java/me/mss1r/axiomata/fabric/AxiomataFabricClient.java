@@ -43,9 +43,9 @@ public final class AxiomataFabricClient implements ClientModInitializer {
             if (entity instanceof CollidableStructure structure) StructureCollisionSystem.unregister(structure);
         });
         WorldRenderEvents.START.register(context ->
-                me.mss1r.axiomata.blueprint.client.renderer.ConstructionStageSigns.beginFrame());
+                me.mss1r.axiomata.blueprint.client.renderer.ConstructionOverlay.beginFrame());
         WorldRenderEvents.LAST.register(context ->
-                me.mss1r.axiomata.blueprint.client.renderer.ConstructionStageSigns.render());
+                me.mss1r.axiomata.blueprint.client.renderer.ConstructionOverlay.render());
         WorldRenderEvents.AFTER_ENTITIES.register(context ->
                 StructureCollisionDebugDraw.renderCollision(context.matrixStack(), context.camera().getPosition()));
         WorldRenderEvents.AFTER_TRANSLUCENT.register(context -> {

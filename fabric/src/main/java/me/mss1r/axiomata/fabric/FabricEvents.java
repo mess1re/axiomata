@@ -20,6 +20,7 @@ public final class FabricEvents {
             if (entity instanceof CollidableStructure structure) StructureCollisionSystem.unregister(structure);
         });
         EntityTrackingEvents.START_TRACKING.register((entity, player) -> ConstructionStateSync.onStartTracking(player, entity));
+        EntityTrackingEvents.STOP_TRACKING.register((entity, player) -> ConstructionStateSync.onStopTracking(player, entity));
         ServerLifecycleEvents.SYNC_DATA_PACK_CONTENTS.register((player, joined) -> {
             var players = player.getServer().getPlayerList();
             // Reload sync must validate before the first outgoing catalog, as on Forge.

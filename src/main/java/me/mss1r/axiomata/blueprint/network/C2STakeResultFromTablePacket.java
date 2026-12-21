@@ -44,7 +44,7 @@ public record C2STakeResultFromTablePacket() implements CustomPacketPayload {
     public static void handle(C2STakeResultFromTablePacket packet, NetworkManager.PacketContext context) {
         context.queue(() -> {
             if (!(context.getPlayer() instanceof ServerPlayer player)
-                    || !(player.containerMenu instanceof DrawingTableMenu menu)) return;
+                    || !(player.containerMenu instanceof DrawingTableMenu menu) || !menu.stillValid(player)) return;
 
             ItemStack result = menu.takeResult(player);
             if (!result.isEmpty()) {

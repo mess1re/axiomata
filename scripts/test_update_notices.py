@@ -22,7 +22,9 @@ class UpdateNoticesTest(unittest.TestCase):
                          {"1.20.1-latest": "0.1.0", "1.20.1-recommended": "0.1.0"})
 
     def test_numbered_qualifiers_are_compared_numerically(self):
-        versions = ["0.1.0-alpha.1", "0.1.0-beta.5", "0.1.0-beta.10", "0.1.0-rc.1", "0.1.0", "0.2.0-beta.1"]
+        versions = ["0.1.0-alpha.1", "0.1.0-beta.5", "0.1.0-beta.10",
+                    "0.1.0-beta.11", "0.1.0-beta.11.fix.1", "0.1.0-beta.11.fix.10",
+                    "0.1.0-beta.12", "0.1.0-rc.1", "0.1.0", "0.2.0-beta.1"]
         self.assertEqual(sorted(reversed(versions), key=version_key), versions)
 
     def test_invalid_version_fails_before_writing(self):

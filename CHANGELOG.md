@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.0-beta.11.fix.1
+
+- Fixed conflicts with Flerovium and Netherstorm.
+
 ## 0.1.0-beta.11
 
 Use Axiomata beta.11 with Siegeworks beta.12. Siegeworks beta.11 requires Axiomata beta.10.

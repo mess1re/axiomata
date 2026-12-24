@@ -8,12 +8,12 @@ import tomllib
 
 
 def version_key(version: str) -> tuple:
-    match = re.fullmatch(r"(\d+)\.(\d+)\.(\d+)(?:-(alpha|beta|rc)\.(\d+))?", version)
+    match = re.fullmatch(r"(\d+)\.(\d+)\.(\d+)(?:-(alpha|beta|rc)\.(\d+)(?:\.fix\.([1-9]\d*))?)?", version)
     if match is None:
         raise ValueError(f"Unsupported release version: {version}")
-    major, minor, patch, qualifier, number = match.groups()
+    major, minor, patch, qualifier, number, fix = match.groups()
     stage = {"alpha": 0, "beta": 1, "rc": 2, None: 3}[qualifier]
-    return int(major), int(minor), int(patch), stage, int(number or 0)
+    return int(major), int(minor), int(patch), stage, int(number or 0), int(fix or 0)
 
 
 def advance(promos: dict, minecraft_version: str, version: str) -> dict:

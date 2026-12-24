@@ -110,6 +110,7 @@ jobs:
           } >> "$GITHUB_OUTPUT"
 
       - name: Build
+        if: steps.publish.outputs.target != 'modrinth'
         run: |
           chmod +x gradlew
           ./gradlew clean build :fabric:1.20.1:runGameTest :fabric:1.21.1:runGameTest
@@ -224,6 +225,12 @@ jobs:
           upload_file "$fabric_120_jar" "1.20.1" "Fabric"
           upload_file "$fabric_121_jar" "1.21.1" "Fabric"
 
+      - name: Download released jars for Modrinth retry
+        if: steps.publish.outputs.target == 'modrinth'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download "$RELEASE_TAG" --pattern '*.jar' --dir released
+
       - name: Publish to Modrinth
         if: steps.publish.outputs.target == 'all' || steps.publish.outputs.target == 'modrinth'
         shell: bash
@@ -266,11 +273,19 @@ jobs:
             local version_number="${tag}+${loader_id}.${minecraft_version}"
             local metadata
 
+            if (( ${#version_number} > 32 )); then
+              version_number="${tag}+${loader_id:0:3}.${minecraft_version}"
+            fi
+
             if jq -e --arg version "$version_number" \
               '.[] | select(.version_number == $version)' \
               <<< "$existing_versions" >/dev/null; then
               echo "Modrinth version $version_number already exists; skipping."
               return
+            fi
+
+            if [[ "${{ steps.publish.outputs.target }}" == modrinth ]]; then
+              file="released/${file##*/}"
             fi
 
             metadata=$(jq -n \

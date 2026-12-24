@@ -110,6 +110,10 @@ dependencies {
     modCompileOnly("software.bernie.geckolib:geckolib-forge-$mcVersion:${project.property("deps.geckolib")}") { isTransitive = false }
     modImplementation("dev.architectury:architectury-forge:$architecturyVersion")
 
+    val mixinExtras = "io.github.llamalad7:mixinextras-forge:0.4.1"
+    implementation(mixinExtras)
+    include(mixinExtras)
+
     common(project(path = commonPath, configuration = "namedElements")) { isTransitive = false }
     shadowBundle(project(path = commonPath, configuration = "transformProductionForge"))
 

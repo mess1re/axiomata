@@ -1,5 +1,7 @@
 package me.mss1r.axiomata.mixin.client;
 
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
 import it.unimi.dsi.fastutil.objects.ObjectSet;
 import me.mss1r.axiomata.ballistics.client.CrackRenderAccess;
@@ -24,7 +26,6 @@ import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import java.util.SortedSet;
@@ -54,24 +55,26 @@ public abstract class LevelCrackRenderMixin implements CrackRenderAccess {
         //?}
     }
 
-    @Redirect(method = "renderLevel", at = @At(value = "INVOKE", target =
+    @WrapOperation(method = "renderLevel", at = @At(value = "INVOKE", target =
             "Lit/unimi/dsi/fastutil/longs/Long2ObjectMap;long2ObjectEntrySet()Lit/unimi/dsi/fastutil/objects/ObjectSet;"))
     private ObjectSet<Long2ObjectMap.Entry<SortedSet<BlockDestructionProgress>>> axiomata$cachedCracks(
-            Long2ObjectMap<SortedSet<BlockDestructionProgress>> progress) {
-        return axiomata$cracks.prepare(progress, capturedFrustum != null ? capturedFrustum : cullingFrustum, axiomata$camera).long2ObjectEntrySet();
+            Long2ObjectMap<SortedSet<BlockDestructionProgress>> progress,
+            Operation<ObjectSet<Long2ObjectMap.Entry<SortedSet<BlockDestructionProgress>>>> original) {
+        Frustum frustum = capturedFrustum != null ? capturedFrustum : cullingFrustum;
+        return original.call(axiomata$cracks.prepare(progress, frustum, axiomata$camera));
     }
 
-    @Redirect(method = "renderLevel", at = @At(value = "INVOKE", target =
+    @WrapOperation(method = "renderLevel", at = @At(value = "INVOKE", target =
             "Lnet/minecraft/client/renderer/MultiBufferSource$BufferSource;endBatch()V"))
-    private void axiomata$drawCracks(MultiBufferSource.BufferSource buffers) {
+    private void axiomata$drawCracks(MultiBufferSource.BufferSource buffers, Operation<Void> original) {
         if (buffers == Minecraft.getInstance().renderBuffers().crumblingBufferSource()) {
             try {
                 axiomata$cracks.draw();
-                buffers.endBatch();
+                original.call(buffers);
             } finally {
                 axiomata$cracks.endPass();
             }
-        } else buffers.endBatch();
+        } else original.call(buffers);
     }
 
     @Inject(method = "setSectionDirty(IIIZ)V", at = @At("HEAD"))
